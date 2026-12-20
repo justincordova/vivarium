@@ -15,6 +15,7 @@
 
 import type { SaveBlob } from "@sim/serialize";
 import type { Config, Creature, WorldOrigin } from "@sim/types";
+import type { LabSample, LabSpec, LabVerdict } from "./lab";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lean render frame (struct-of-arrays)
@@ -358,3 +359,24 @@ export type Event =
    * numeric tunables, so the controls reflect the world actually running.
    */
   | { t: "world"; origin: WorldOrigin | null; tunables: Record<string, number> };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Laboratory worker (docs/designs/laboratory.md)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * main → lab worker. `start` replaces any running experiment; its `id` is echoed on every
+ * reply so a message from a superseded experiment can be told apart and dropped.
+ */
+export type LabCommand =
+  | { t: "start"; id: number; world: SaveBlob; spec: LabSpec }
+  | { t: "cancel" }
+  /** Ask for the variant branch as it stands, to adopt it as the live world. */
+  | { t: "variant" };
+
+/** lab worker → main. Samples are whole series (bounded by horizon / sample interval). */
+export type LabEvent =
+  | { t: "progress"; id: number; elapsed: number; control: LabSample[]; variant: LabSample[] }
+  | { t: "done"; id: number; elapsed: number; control: LabVerdict; variant: LabVerdict }
+  | { t: "variant"; id: number; world: SaveBlob }
+  | { t: "error"; id: number; reason: string };

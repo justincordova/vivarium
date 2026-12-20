@@ -271,6 +271,10 @@ interface SimState {
   exportWorld(): void;
   /** Import a `.viv.gz` file, replacing the live world (Phase 5A.4). */
   importWorld(file: File): Promise<void>;
+  /** The live world, serialized (one request in flight at a time). */
+  snapshotWorld(): Promise<SaveBlob>;
+  /** Replace the live world with `blob` (import, or adopting a Laboratory branch). */
+  loadWorld(blob: SaveBlob): void;
 }
 
 let worker: Worker | null = null;
@@ -299,7 +303,7 @@ let pendingSnapshot: ((blob: SaveBlob) => void) | null = null;
  */
 function requestSnapshot(): Promise<SaveBlob> {
   if (pendingSnapshot !== null) {
-    return Promise.reject(new Error("a world export is already in progress"));
+    return Promise.reject(new Error("a world snapshot is already in progress"));
   }
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -515,6 +519,12 @@ export const useSimStore = create<SimState>((set, get) => ({
       });
       return;
     }
+    get().loadWorld(blob);
+  },
+  snapshotWorld() {
+    return requestSnapshot();
+  },
+  loadWorld(blob) {
     send({ t: "loadSave", blob });
     // The worker's `loadSave` pauses the loaded world (stop()), so reconcile `running` and
     // reset the derived series so the charts don't show the old world's data. Its origin

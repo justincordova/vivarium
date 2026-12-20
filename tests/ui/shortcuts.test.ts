@@ -37,6 +37,11 @@ describe("resolveShortcut", () => {
     expect(resolveShortcut({ key: " ", altKey: true })).toBeNull();
   });
 
+  it("maps l onto the laboratory", () => {
+    expect(resolveShortcut({ key: "l" })).toEqual({ kind: "lab" });
+    expect(resolveShortcut({ key: "L" })).toEqual({ kind: "lab" });
+  });
+
   it("ignores unbound keys", () => {
     expect(resolveShortcut({ key: "q" })).toBeNull();
     expect(resolveShortcut({ key: "Enter" })).toBeNull();
@@ -44,7 +49,7 @@ describe("resolveShortcut", () => {
 
   it("documents every binding it resolves", () => {
     const text = SHORTCUT_HELP.map((r) => r.keys).join(" ");
-    for (const k of ["space", "→", "1", "4", "i", "s", "x", "[", "]", "esc", "g", "?"]) {
+    for (const k of ["space", "→", "1", "4", "i", "s", "x", "[", "]", "esc", "g", "l", "?"]) {
       expect(text).toContain(k);
     }
   });

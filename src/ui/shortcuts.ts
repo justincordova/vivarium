@@ -7,6 +7,7 @@
  * working.
  */
 
+import { useLabStore } from "@store/useLabStore";
 import { type Speed, type Tool, useSimStore } from "@store/useSimStore";
 import { useEffect } from "react";
 
@@ -17,7 +18,8 @@ export type ShortcutAction =
   | { kind: "tool"; tool: Tool }
   | { kind: "escape" }
   | { kind: "help" }
-  | { kind: "science" };
+  | { kind: "science" }
+  | { kind: "lab" };
 
 /** The subset of a KeyboardEvent the resolver reads — lets tests pass plain objects. */
 export interface KeyLike {
@@ -44,8 +46,9 @@ export const SHORTCUT_HELP: ReadonlyArray<{ keys: string; does: string }> = [
   { keys: "→ / shift →", does: "step 1 / 100 ticks (pauses)" },
   { keys: "1 2 3 4", does: "speed 1× 2× 4× 8×" },
   { keys: "i s x [ ]", does: "inspect · spawn · delete · drought · flood" },
-  { keys: "esc", does: "deselect, stop following, back to inspect" },
+  { keys: "esc", does: "deselect, stop following, back to inspect, close panels" },
   { keys: "g", does: "toggle science mode" },
+  { keys: "l", does: "open / close the laboratory" },
   { keys: "?", does: "this legend" },
 ];
 
@@ -63,6 +66,9 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     case "g":
     case "G":
       return { kind: "science" };
+    case "l":
+    case "L":
+      return { kind: "lab" };
   }
   const speed = SPEED_KEYS[e.key];
   if (speed !== undefined) return { kind: "speed", speed };
@@ -122,6 +128,7 @@ export function useShortcuts(
           s.setFollow(null);
           s.setTool("inspect");
           setHelp(() => false);
+          useLabStore.getState().setOpen(false);
           break;
         case "help":
           setHelp((open) => !open);
@@ -129,6 +136,11 @@ export function useShortcuts(
         case "science":
           s.setScienceMode(!s.scienceMode);
           break;
+        case "lab": {
+          const lab = useLabStore.getState();
+          lab.setOpen(!lab.open);
+          break;
+        }
       }
     };
     window.addEventListener("keydown", onKey);

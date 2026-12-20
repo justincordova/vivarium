@@ -9,66 +9,16 @@
  *
  * Soft-organic chrome (docs/designs/soft-organic-ui.md): rounded tactile `.ctl` buttons,
  * `.field` inputs, `.slider` ranges. Changing a slider detaches the world from its
- * shareable URL — surfaced by the `detached` badge in App.
+ * shareable URL — surfaced by the "hand-edited" marker on the world label in App.
  */
 
+import { useLabStore } from "@store/useLabStore";
 import { useSimStore } from "@store/useSimStore";
 import { useEffect, useRef, useState } from "react";
+import { formatParam, PARAMS, type ParamDef } from "./params";
 import { shareParamsFor, shareUrl } from "./share";
 
-/** A live-editable tunable: key, label, range, default, and value formatting. */
-interface SliderDef {
-  key: string;
-  label: string;
-  min: number;
-  max: number;
-  step: number;
-  def: number;
-  digits: number;
-}
-
-// Curated, high-signal tunables (SPEC.md §Mutation names MUT_GLOBAL as central).
-const SLIDERS: SliderDef[] = [
-  { key: "MUT_GLOBAL", label: "mutation rate", min: 0, max: 8, step: 0.1, def: 1, digits: 1 },
-  {
-    key: "METABOLIC_COST_COEF",
-    label: "metabolism",
-    min: 0,
-    max: 0.3,
-    step: 0.005,
-    def: 0.05,
-    digits: 3,
-  },
-  { key: "PLANT_GROWTH_MAX", label: "plant growth", min: 1, max: 60, step: 1, def: 15, digits: 0 },
-  {
-    key: "HYDRATION_DECAY",
-    label: "thirst rate",
-    min: 0,
-    max: 0.08,
-    step: 0.001,
-    def: 0.015,
-    digits: 3,
-  },
-  {
-    key: "TICKS_PER_DAY",
-    label: "day length",
-    min: 200,
-    max: 4000,
-    step: 100,
-    def: 1000,
-    digits: 0,
-  },
-  { key: "CREATURE_CAP", label: "creature cap", min: 20, max: 400, step: 10, def: 120, digits: 0 },
-];
-
-function fmt(n: number, digits: number): string {
-  return n.toLocaleString("en-US", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-}
-
-function ParamSlider({ def, locked }: { def: SliderDef; locked: boolean }): React.ReactElement {
+function ParamSlider({ def, locked }: { def: ParamDef; locked: boolean }): React.ReactElement {
   const value = useSimStore((s) => s.params[def.key] ?? def.def);
   const setParam = useSimStore((s) => s.setParam);
   return (
@@ -77,7 +27,9 @@ function ParamSlider({ def, locked }: { def: SliderDef; locked: boolean }): Reac
         <span className="text-[10px] uppercase tracking-wide text-[var(--fg-mute)]">
           {def.label}
         </span>
-        <span className="tabular text-[11px] text-[var(--fg-dim)]">{fmt(value, def.digits)}</span>
+        <span className="tabular text-[11px] text-[var(--fg-dim)]">
+          {formatParam(value, def.digits)}
+        </span>
       </div>
       <input
         type="range"
@@ -116,6 +68,8 @@ export function ControlPanel(): React.ReactElement {
   const workerCrashed = useSimStore((s) => s.workerCrashed);
   const exportWorld = useSimStore((s) => s.exportWorld);
   const importWorld = useSimStore((s) => s.importWorld);
+  const labOpen = useLabStore((s) => s.open);
+  const setLabOpen = useLabStore((s) => s.setOpen);
   const [open, setOpen] = useState(true);
   const [copied, setCopied] = useState(false);
   // Re-init throws the live world away (and autosave then overwrites it), so it takes a
@@ -132,8 +86,8 @@ export function ControlPanel(): React.ReactElement {
   const copyShare = (): void => {
     // The URL encodes the world's ORIGIN — its creation seed + config, a fresh
     // reproducible world — not the current evolved snapshot (that travels by export) and
-    // not the mid-run slider edits (the detached badge promises a link "only reproduces
-    // the original starting point").
+    // not the mid-run slider edits (the "hand-edited" marker says the link only
+    // reproduces the original starting point).
     if (share === null) return;
     const url = shareUrl(share);
     const flash = (): void => {
@@ -340,6 +294,17 @@ export function ControlPanel(): React.ReactElement {
         />
       </div>
 
+      <button
+        type="button"
+        onClick={() => setLabOpen(!labOpen)}
+        disabled={workerCrashed}
+        className={`ctl mt-1.5 w-full px-2 py-1 text-[11px] disabled:opacity-40 ${labOpen ? "ctl-active" : ""}`}
+        title="fork this world, change one setting on one copy, and compare (L)"
+        aria-pressed={labOpen}
+      >
+        laboratory
+      </button>
+
       {open && (
         <div className="mt-2.5 border-t border-[rgb(var(--panel-border)/0.1)] pt-1.5">
           {terrarium && (
@@ -347,7 +312,7 @@ export function ControlPanel(): React.ReactElement {
               World settings are locked in terrarium mode.
             </p>
           )}
-          {SLIDERS.map((d) => (
+          {PARAMS.map((d) => (
             <ParamSlider key={d.key} def={d} locked={terrarium} />
           ))}
         </div>

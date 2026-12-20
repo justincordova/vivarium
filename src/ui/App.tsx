@@ -5,6 +5,7 @@
  * and "while you were away" overlays layer above it. All numbers are monospace.
  */
 
+import { useLabStore } from "@store/useLabStore";
 import { type PersistErrorKind, startWorker, useSimStore } from "@store/useSimStore";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ControlPanel } from "./ControlPanel";
@@ -21,6 +22,7 @@ import { Toolbar } from "./Toolbar";
 // Recharts is most of the bundle and the charts only appear in science mode, so the
 // default (newcomer) view never pays to download it.
 const Charts = lazy(() => import("./Charts").then((m) => ({ default: m.Charts })));
+const Laboratory = lazy(() => import("./Laboratory").then((m) => ({ default: m.Laboratory })));
 
 function fmt(n: number, digits = 0): string {
   if (!Number.isFinite(n)) return "—";
@@ -472,6 +474,7 @@ export function App(): React.ReactElement {
   const live = phase === "live";
   const workerCrashed = useSimStore((s) => s.workerCrashed);
   const [helpOpen, setHelpOpen] = useState(false);
+  const labOpen = useLabStore((s) => s.open);
   useShortcuts(live && !workerCrashed, setHelpOpen);
 
   return (
@@ -522,6 +525,11 @@ export function App(): React.ReactElement {
           <PersistErrorBadge />
           <WorldLabel />
           <OnboardingCaptions />
+          {labOpen && !workerCrashed && (
+            <Suspense fallback={null}>
+              <Laboratory />
+            </Suspense>
+          )}
         </>
       )}
 
