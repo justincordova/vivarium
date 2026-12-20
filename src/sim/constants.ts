@@ -114,8 +114,22 @@ export const MS_PER_TICK = 50;
  * utilization), so the world still runs real-time at 1×. The cost is fast-forward
  * headroom, which falls from ~2.4× to ~1.5× real-time before the tick loop is the
  * bottleneck, and a shorter offline memory (~28 s of wall-clock).
+ *
+ * ── RE-DERIVED after the hot-path work (same default world, same method) ──
+ *
+ * Indexed food lookups, bounded spatial scans and cached expressed genomes cut the tick
+ * ~4× without changing a single trajectory (bit-identical fingerprints). Re-measured
+ * (4000-tick warmup, mean of 3000 timed ticks) over four seeds:
+ *   - seed 1: ~6.2 ms/tick at pop 119, 23.7k plants  ← WORST CASE
+ *   - seeds 2 / 7: ~3.8 / ~4.4 ms/tick at pop ~110;  seed 3: ~1.7 ms/tick at pop 39
+ *
+ * Re-derived bound at the measured worst case:
+ * `MAX_OFFLINE_TICKS × ms/tick = 3000 × 6.2 ms ≈ 18.6 s < 20 s`.
+ *
+ * Offline memory grows back from ~28 s to ~2.5 min of wall-clock. Saves made under an
+ * older default are lifted to this one on load (`reconcileTunables`).
  */
-export const MAX_OFFLINE_TICKS = 550;
+export const MAX_OFFLINE_TICKS = 3000;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Movement / kinematics  (SPEC.md §Actions — the mass/accel formula)

@@ -516,6 +516,9 @@ function deActionWindow(saved: number[] | undefined): Float32Array {
  * than numbers, and they get the same treatment one level down. Taking the default table
  * wholesale instead would quietly reset a saved world's mutation sigmas on every load.
  */
+/** Past defaults of `MAX_OFFLINE_TICKS` (see constants.ts for each derivation). */
+const RETIRED_OFFLINE_CAPS: readonly number[] = [3600, 1000, 550];
+
 function reconcileTunables(loaded: Tunables | undefined): Tunables {
   const defaults = makeDefaultConfig().tunables;
   const out: Tunables = { ...defaults };
@@ -538,6 +541,13 @@ function reconcileTunables(loaded: Tunables | undefined): Tunables {
     } else if (typeof v === "number" && Number.isFinite(v)) {
       view[key] = v;
     }
+  }
+  // The offline-catch-up cap is a measured performance bound, not a world setting, and
+  // every save carries the default of the day it was made. A save holding a RETIRED
+  // default takes today's (re-derived after the tick got faster); a deliberately chosen
+  // value is left alone.
+  if (RETIRED_OFFLINE_CAPS.includes(out.MAX_OFFLINE_TICKS)) {
+    out.MAX_OFFLINE_TICKS = defaults.MAX_OFFLINE_TICKS;
   }
   // Finite is not legal: a hand-edited `.viv` with `HEAL_COST: -5` would otherwise
   // load cleanly and throw from `transfer` on the first heal.
