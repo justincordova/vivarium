@@ -82,6 +82,7 @@ export function Toolbar(): React.ReactElement {
               type="button"
               key={t.id}
               onClick={() => setTool(t.id)}
+              aria-pressed={tool === t.id}
               title={unaffordable ? `${t.hint} — needs ${t.cost} influence` : t.hint}
               // Without an explicit label the cost badge is concatenated into the
               // accessible name — this read as "spawn25" in QA. Spell the cost out instead.

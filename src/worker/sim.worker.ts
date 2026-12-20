@@ -514,6 +514,9 @@ function canAfford(world: World, cost: number): boolean {
 function spend(world: World, cost: number): void {
   if (!terrarium) return;
   world.influence -= cost;
+  // Stats ride a 100-tick cadence; without this the meter (and the affordability of the
+  // next power) lagged the spend by up to a hundred ticks, or forever while paused.
+  emitStats();
 }
 
 // Correctness note: god-power mutations are applied here, at a tick boundary, never

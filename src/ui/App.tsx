@@ -180,11 +180,17 @@ function ExtinctionOverlay(): React.ReactElement | null {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
-      <div className="panel pointer-events-auto w-80 p-6 text-center">
+      <div
+        className="panel pointer-events-auto w-80 p-6 text-center"
+        role="alertdialog"
+        aria-labelledby="extinction-title"
+      >
         <div className="mb-1 text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
           the world fell silent
         </div>
-        <div className="display mb-3 text-lg text-[var(--fg)]">Everything died out.</div>
+        <div id="extinction-title" className="display mb-3 text-lg text-[var(--fg)]">
+          Everything died out.
+        </div>
         <p className="mb-5 text-[13px] leading-relaxed text-[var(--fg-dim)]">
           Every lineage in this world is gone. Evolution ran its course and the population collapsed
           to zero — it can't recover on its own.

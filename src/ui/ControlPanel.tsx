@@ -165,6 +165,7 @@ export function ControlPanel(): React.ReactElement {
             type="button"
             key={s}
             onClick={() => setSpeed(s)}
+            aria-pressed={speed === s}
             className={`ctl tabular flex-1 px-2 py-1 text-xs ${speed === s ? "ctl-active" : ""}`}
           >
             {s}×
