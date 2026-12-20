@@ -13,12 +13,12 @@ import { createWorld } from "@sim/world";
 import { describe, expect, it } from "vitest";
 import { advanceLab, createLab, LAB_SAMPLE_INTERVAL, verdict } from "../../src/worker/lab";
 
-function snapshot(seed = 4) {
+function snapshot(seed = 4, ticks = 200) {
   const w = createWorld(
     seed,
     makeConfig({ worldWidth: 200, worldHeight: 200, gridCols: 64, gridRows: 64, founderCount: 30 }),
   );
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < ticks; i++) {
     tick(w);
     recordHistory(w);
   }
@@ -86,6 +86,14 @@ describe("advanceLab", () => {
     expect(ticks[0]).toBe(0);
     expect(ticks[ticks.length - 1]).toBe(2_000);
     expect(ticks.every((t) => t % LAB_SAMPLE_INTERVAL === 0)).toBe(true);
+  });
+
+  // The live world rarely sits on a multiple of the history interval when forked, so
+  // lab samples and history samples fall on different ticks — species must still read.
+  it("charts species even when the fork is off the history sampling grid", () => {
+    const lab = createLab(snapshot(4, 237), { key: "MUT_GLOBAL", value: 2, horizon: 2_000 });
+    advanceLab(lab, 1_000);
+    expect(lab.control.samples.slice(1).every((s) => s.species > 0)).toBe(true);
   });
 });
 

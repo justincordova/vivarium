@@ -13,12 +13,12 @@ import { HISTORY_SAMPLE_INTERVAL } from "@sim/constants";
 import { recordHistory } from "@sim/history";
 import { rankScore } from "@sim/score";
 import { deserialize, type SaveBlob } from "@sim/serialize";
-import { type WorldHealth, worldHealth } from "@sim/stats";
+import { speciesClusters, type WorldHealth, worldHealth } from "@sim/stats";
 import { tick } from "@sim/tick";
 import type { World } from "@sim/types";
 import { applySetParam } from "./commands";
 
-/** Ticks between branch samples — the history cadence, so species counts are fresh. */
+/** Ticks between branch samples (the history cadence, so lab and live charts match). */
 export const LAB_SAMPLE_INTERVAL = HISTORY_SAMPLE_INTERVAL;
 
 /** The experiment's horizons, in ticks after the fork. */
@@ -64,12 +64,16 @@ export interface LabVerdict {
   extinctAt: number | null;
 }
 
+/**
+ * One chart point. Species is clustered here rather than read from world history: history
+ * only re-clusters every `SPECIES_RECOMPUTE_INTERVAL` WORLD ticks, which neither lines up
+ * with ticks-since-fork nor resolves a short experiment.
+ */
 function sampleOf(world: World, elapsed: number): LabSample {
-  const last = world.history[world.history.length - 1];
   return {
     tick: elapsed,
     population: world.creatures.length,
-    species: last !== undefined && last.tick === world.tick ? (last.speciesCount ?? 0) : 0,
+    species: speciesClusters(world).count,
     plants: world.plants.length,
   };
 }
