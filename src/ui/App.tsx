@@ -1,13 +1,12 @@
 /**
- * App.tsx — the Phase 2 window shell. Grayscale dark chrome; the canvas (the world)
- * is the only saturated element on screen (SPEC.md §Visual Design). All numbers are
- * monospace. Controls are intentionally minimal here (play/pause + speed); the full
- * sandbox (sliders, spawn/paint, inspector depth) is Phase 3.
+ * App.tsx — the window shell. The canvas (the world) fills the screen; the chrome sits
+ * in two scrollable docks (stats + controls left, inspector + chronicle right) plus the
+ * toolbar and timeline, and mounts only once the world is live. The landing, catch-up
+ * and "while you were away" overlays layer above it. All numbers are monospace.
  */
 
 import { type PersistErrorKind, startWorker, useSimStore } from "@store/useSimStore";
-import { useEffect, useState } from "react";
-import { Charts } from "./Charts";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ControlPanel } from "./ControlPanel";
 import { EventFeed } from "./EventFeed";
 import { HelpLegend } from "./HelpLegend";
@@ -16,6 +15,10 @@ import { Landing } from "./Landing";
 import { SimCanvas } from "./SimCanvas";
 import { Timeline } from "./Timeline";
 import { Toolbar } from "./Toolbar";
+
+// Recharts is most of the bundle and the charts only appear in science mode, so the
+// default (newcomer) view never pays to download it.
+const Charts = lazy(() => import("./Charts").then((m) => ({ default: m.Charts })));
 
 function fmt(n: number, digits = 0): string {
   if (!Number.isFinite(n)) return "—";
@@ -435,7 +438,11 @@ export function App(): React.ReactElement {
           <div className="pointer-events-none absolute right-0 top-14 bottom-16 flex w-[21rem] flex-col items-end gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
             <Inspector />
             <EventFeed />
-            {scienceMode && <Charts />}
+            {scienceMode && (
+              <Suspense fallback={null}>
+                <Charts />
+              </Suspense>
+            )}
           </div>
           <HelpLegend />
 
