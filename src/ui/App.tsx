@@ -481,6 +481,9 @@ export function App(): React.ReactElement {
   const workerCrashed = useSimStore((s) => s.workerCrashed);
   const [helpOpen, setHelpOpen] = useState(false);
   const labOpen = useLabStore((s) => s.open);
+  const panelsOpen = useSimStore((s) => s.panelsOpen);
+  const setPanelsOpen = useSimStore((s) => s.setPanelsOpen);
+  const inspecting = useSimStore((s) => s.inspected !== null);
   useShortcuts(live && !workerCrashed, setHelpOpen);
 
   return (
@@ -507,23 +510,41 @@ export function App(): React.ReactElement {
               padding (px/pb) gives the panels' soft shadows and rounded corners room so
               the scroll container doesn't shave them; the negative margin keeps the dock
               flush to the screen edge despite that padding. */}
-          <div className="pointer-events-none absolute left-0 top-3 bottom-16 flex w-64 flex-col gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
-            <Hud />
-            <ControlPanel />
-          </div>
+          {panelsOpen && (
+            <div className="pointer-events-none absolute left-0 top-3 bottom-16 flex w-64 flex-col gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
+              <Hud />
+              <ControlPanel />
+            </div>
+          )}
 
           {/* Right dock: inspector + the chronicle, with the analysis charts appended only
               in science mode. The feed sits above the charts deliberately — it is what a
-              newcomer should read first, and in the default view it is the whole dock. */}
-          <div className="pointer-events-none absolute right-0 top-14 bottom-16 flex w-[21rem] flex-col items-end gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
-            <Inspector />
-            <EventFeed />
-            {scienceMode && (
-              <Suspense fallback={null}>
-                <Charts />
-              </Suspense>
-            )}
-          </div>
+              newcomer should read first, and in the default view it is the whole dock. With
+              the panels hidden, a clicked creature's card still shows. */}
+          {(panelsOpen || inspecting) && (
+            <div className="pointer-events-none absolute right-0 top-14 bottom-16 flex w-[21rem] max-w-full flex-col items-end gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
+              <Inspector />
+              {panelsOpen && <EventFeed />}
+              {panelsOpen && scienceMode && (
+                <Suspense fallback={null}>
+                  <Charts />
+                </Suspense>
+              )}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setPanelsOpen(!panelsOpen)}
+            className="panel btn-ghost absolute right-14 top-4 z-20 flex h-8 items-center px-2.5 text-[10px] uppercase tracking-widest"
+            title={
+              panelsOpen
+                ? "Hide the side panels and watch the world (H)"
+                : "Show the side panels (H)"
+            }
+            aria-pressed={panelsOpen}
+          >
+            panels
+          </button>
           <HelpLegend open={helpOpen} setOpen={setHelpOpen} />
 
           <Timeline />

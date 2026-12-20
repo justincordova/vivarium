@@ -19,7 +19,8 @@ export type ShortcutAction =
   | { kind: "escape" }
   | { kind: "help" }
   | { kind: "science" }
-  | { kind: "lab" };
+  | { kind: "lab" }
+  | { kind: "panels" };
 
 /** The subset of a KeyboardEvent the resolver reads — lets tests pass plain objects. */
 export interface KeyLike {
@@ -49,6 +50,7 @@ export const SHORTCUT_HELP: ReadonlyArray<{ keys: string; does: string }> = [
   { keys: "esc", does: "deselect, stop following, back to inspect, close panels" },
   { keys: "g", does: "toggle science mode" },
   { keys: "l", does: "open / close the laboratory" },
+  { keys: "h", does: "hide / show the side panels" },
   { keys: "?", does: "this legend" },
 ];
 
@@ -69,6 +71,9 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     case "l":
     case "L":
       return { kind: "lab" };
+    case "h":
+    case "H":
+      return { kind: "panels" };
   }
   const speed = SPEED_KEYS[e.key];
   if (speed !== undefined) return { kind: "speed", speed };
@@ -141,6 +146,9 @@ export function useShortcuts(
           lab.setOpen(!lab.open);
           break;
         }
+        case "panels":
+          s.setPanelsOpen(!s.panelsOpen);
+          break;
       }
     };
     window.addEventListener("keydown", onKey);

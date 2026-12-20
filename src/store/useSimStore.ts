@@ -125,6 +125,18 @@ function writeTerrariumPref(enabled: boolean): void {
 
 /** Read the science-mode preference. Default OFF — a newcomer must opt *in* to the
  * instrument, which is the entire point of the split. */
+/**
+ * Panels start hidden on a narrow screen, where the two docks would cover the whole
+ * world; the user can open them any time. Not persisted — it is about this screen.
+ */
+function panelsFitByDefault(): boolean {
+  try {
+    return window.matchMedia("(min-width: 768px)").matches;
+  } catch {
+    return true;
+  }
+}
+
 function readSciencePref(): boolean {
   try {
     return localStorage.getItem(SCIENCE_PREF_KEY) === "on";
@@ -238,6 +250,8 @@ interface SimState {
    * preference about who the user is, not a per-session mode.
    */
   scienceMode: boolean;
+  /** Whether the side docks (stats, controls, inspector, chronicle) are shown. */
+  panelsOpen: boolean;
   /** Terrarium mode: god-powers cost influence and the world is scored. Default OFF. */
   terrarium: boolean;
 
@@ -266,6 +280,7 @@ interface SimState {
   locateLineage(lineage: number): void;
   setCatchupEnabled(enabled: boolean): void;
   setScienceMode(enabled: boolean): void;
+  setPanelsOpen(open: boolean): void;
   setTerrarium(enabled: boolean): void;
   /** Close the report and let the world (paused while it was open) run. */
   dismissReport(): void;
@@ -350,6 +365,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   hasSave: false,
   saveIsStale: false,
   scienceMode: readSciencePref(),
+  panelsOpen: panelsFitByDefault(),
   terrarium: readTerrariumPref(),
 
   play() {
@@ -485,6 +501,9 @@ export const useSimStore = create<SimState>((set, get) => ({
   setScienceMode(enabled) {
     writeSciencePref(enabled);
     set({ scienceMode: enabled });
+  },
+  setPanelsOpen(open) {
+    set({ panelsOpen: open });
   },
   setTerrarium(enabled) {
     writeTerrariumPref(enabled);

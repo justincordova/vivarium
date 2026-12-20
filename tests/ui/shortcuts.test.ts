@@ -42,6 +42,11 @@ describe("resolveShortcut", () => {
     expect(resolveShortcut({ key: "L" })).toEqual({ kind: "lab" });
   });
 
+  it("maps h onto hiding the side panels", () => {
+    expect(resolveShortcut({ key: "h" })).toEqual({ kind: "panels" });
+    expect(resolveShortcut({ key: "H" })).toEqual({ kind: "panels" });
+  });
+
   it("ignores unbound keys", () => {
     expect(resolveShortcut({ key: "q" })).toBeNull();
     expect(resolveShortcut({ key: "Enter" })).toBeNull();
