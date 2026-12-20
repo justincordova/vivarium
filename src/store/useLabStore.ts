@@ -10,9 +10,9 @@
 
 import type { SaveBlob } from "@sim/serialize";
 import { useSimStore } from "@store/useSimStore";
+import type { LabSample, LabSpec, LabVerdict } from "@worker/lab";
+import type { LabCommand, LabEvent } from "@worker/protocol";
 import { create } from "zustand";
-import type { LabSample, LabSpec, LabVerdict } from "../worker/lab";
-import type { LabCommand, LabEvent } from "../worker/protocol";
 
 export type LabStatus = "idle" | "starting" | "running" | "done" | "error";
 

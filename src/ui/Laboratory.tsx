@@ -8,6 +8,7 @@
 
 import { type LabStatus, useLabStore } from "@store/useLabStore";
 import { useSimStore } from "@store/useSimStore";
+import { LAB_HORIZONS, type LabSample, type LabVerdict } from "@worker/lab";
 import { useEffect, useState } from "react";
 import {
   CartesianGrid,
@@ -18,7 +19,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { LAB_HORIZONS, type LabSample, type LabVerdict } from "../worker/lab";
 import { suggestedValue, summarize } from "./labSummary";
 import { formatParam, PARAMS, type ParamDef } from "./params";
 

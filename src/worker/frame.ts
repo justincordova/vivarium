@@ -19,6 +19,7 @@ import { rankScore } from "@sim/score";
 import { type HealthHistory, worldHealth } from "@sim/stats";
 import { Biome, type Config, type Creature, type LineageEvent, type World } from "@sim/types";
 import { INITIAL_WATER_PER_CELL } from "@sim/world";
+import { lineageHue } from "./lineageHue";
 import type {
   CorpseFrame,
   CreatureFrame,
@@ -284,13 +285,6 @@ export function buildFlashes(world: World): FlashFrame {
     age: Float32Array.from(ages),
     kind: Uint8Array.from(kinds),
   };
-}
-
-/** Stable display hue (0..360) for a lineage root id — a cheap integer hash, display-only. */
-function lineageHue(lineage: number): number {
-  // Mix the bits so adjacent ids get distinct hues; purely cosmetic (outside tick()).
-  const h = Math.imul(lineage ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
-  return (h % 360000) / 1000;
 }
 
 /**

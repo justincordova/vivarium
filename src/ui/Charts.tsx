@@ -12,6 +12,7 @@
  */
 
 import { useSimStore } from "@store/useSimStore";
+import { lineageHue } from "@worker/lineageHue";
 import { useState } from "react";
 import {
   Area,
@@ -33,12 +34,25 @@ const ACCENT_2 = "#a7e86a"; // secondary series (lime)
 
 const TRAIT_OPTIONS = ["size", "diet", "aggression", "speed", "armor", "toxicity"] as const;
 
+function LegendKey({ color, label }: { color: string; label: string }): React.ReactElement {
+  return (
+    <span className="flex items-center gap-1">
+      <span aria-hidden="true" className="inline-block h-0.5 w-2.5" style={{ background: color }} />
+      {label}
+    </span>
+  );
+}
+
 function PopulationChart(): React.ReactElement {
   const popHistory = useSimStore((s) => s.popHistory);
   return (
     <div>
-      <div className="mb-1 text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
-        life over time
+      <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
+        <span>life over time</span>
+        <span className="flex gap-2 normal-case tracking-normal">
+          <LegendKey color={ACCENT} label="creatures" />
+          <LegendKey color={ACCENT_2} label="species" />
+        </span>
       </div>
       <ResponsiveContainer width="100%" height={92}>
         <LineChart data={popHistory} margin={{ top: 2, right: 4, bottom: 0, left: -6 }}>
@@ -72,9 +86,9 @@ function PopulationChart(): React.ReactElement {
  * founder-lineage root's live population over time, so diversification (bands
  * splitting), dominance turnover (a band swelling as another shrinks), and extinction
  * (a band vanishing) are all directly legible — speciation made viewable (the 5C gate)
- * without a heavyweight phylo tree. Grayscale ramp; the world stays the only color.
+ * without a heavyweight phylo tree. Each band wears its lineage's hue — the same hue as
+ * its nests and its dot in the event feed — so a band can be matched to the world.
  */
-const LINEAGE_SHADES = ["#5eeabe", "#68c9a6", "#6ba98d", "#688a75", "#5c6d61", "#47554d"];
 function LineageChart(): React.ReactElement {
   const lineageHistory = useSimStore((s) => s.lineageHistory);
   const topLineages = useSimStore((s) => s.topLineages);
@@ -88,15 +102,15 @@ function LineageChart(): React.ReactElement {
           <CartesianGrid stroke={GRID} strokeDasharray="2 3" />
           <XAxis dataKey="tick" tick={AXIS} stroke={GRID} minTickGap={40} />
           <YAxis tick={AXIS} stroke={GRID} width={34} />
-          {topLineages.map((root, i) => (
+          {topLineages.map((root) => (
             <Area
               key={root}
               type="monotone"
               dataKey={`l${root}`}
               stackId="lineages"
               stroke="none"
-              fill={LINEAGE_SHADES[i % LINEAGE_SHADES.length]}
-              fillOpacity={0.9}
+              fill={`hsl(${lineageHue(root)} 70% 60%)`}
+              fillOpacity={0.85}
               isAnimationActive={false}
             />
           ))}

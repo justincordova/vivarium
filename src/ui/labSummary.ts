@@ -3,7 +3,7 @@
  * component so they are testable without recharts (docs/designs/laboratory.md).
  */
 
-import type { LabVerdict } from "../worker/lab";
+import type { LabVerdict } from "@worker/lab";
 import type { ParamDef } from "./params";
 
 function fmt(n: number): string {
