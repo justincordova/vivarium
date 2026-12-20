@@ -257,6 +257,44 @@ describe("applyPaint", () => {
       expect(applyPaint(world, "water", -1, -50, 1)).toBe(false);
       expect(applyPaint(world, "water", cell, Number.NaN, 1)).toBe(false);
     });
+
+    it("a fractional or NaN cell is rejected and destroys no quanta", () => {
+      const world = createWorld(1, makeConfig({}));
+      const e0 = totalEnergy(world);
+      const w0 = totalWater(world);
+      const cell = cellIndexOf(world, 100, 100);
+      for (const bad of [cell + 0.5, Number.NaN]) {
+        expect(applyPaint(world, "fertility", bad, +40, 0)).toBe(false);
+        expect(applyPaint(world, "water", bad, -40, 1)).toBe(false);
+      }
+      expect(totalEnergy(world)).toBe(e0);
+      expect(totalWater(world)).toBe(w0);
+    });
+  });
+});
+
+describe("applySpawn input validation", () => {
+  it("a NaN trait or hue falls back to a legal value instead of entering the genome", () => {
+    const world = createWorld(1, makeConfig({}));
+    const e0 = totalEnergy(world);
+    const id = applySpawn(
+      world,
+      spec({ traits: { size: Number.NaN, speed: Number.POSITIVE_INFINITY }, hue: Number.NaN }),
+    );
+    const c = world.creatures.find((cr) => cr.id === id) as Creature;
+    expect(Number.isFinite(c.genome.size[0])).toBe(true);
+    expect(Number.isFinite(c.genome.speed[1])).toBe(true);
+    expect(c.genome.hue).toEqual([0, 0]);
+    for (let i = 0; i < 20; i++) tick(world);
+    expect(totalEnergy(world)).toBe(e0);
+  });
+
+  it("sizes the spawned brain to the world's hidden count", () => {
+    const world = createWorld(1, makeConfig({ hidden: 4 }));
+    const id = applySpawn(world, spec());
+    const c = world.creatures.find((cr) => cr.id === id) as Creature;
+    const founder = world.creatures[0] as Creature;
+    expect(c.genome.weightsA.length).toBe(founder.genome.weightsA.length);
   });
 });
 
@@ -271,6 +309,32 @@ describe("applySetParam", () => {
     const world = createWorld(1, makeConfig({}));
     expect(applySetParam(world, "NOT_A_KEY", 1)).toBe(false);
     expect(applySetParam(world, "MUT_GLOBAL", Number.NaN)).toBe(false);
+    expect(applySetParam(world, "toString", 1)).toBe(false);
+  });
+
+  it("clamps an out-of-range value into the tunable's legal range", () => {
+    const world = createWorld(1, makeConfig({}));
+    expect(applySetParam(world, "HEAL_COST", -5)).toBe(true);
+    expect(world.config.tunables.HEAL_COST).toBe(0);
+    expect(applySetParam(world, "TICKS_PER_DAY", 0)).toBe(true);
+    expect(world.config.tunables.TICKS_PER_DAY).toBe(1);
+    expect(applySetParam(world, "CREATURE_CAP", 80.6)).toBe(true);
+    expect(world.config.tunables.CREATURE_CAP).toBe(81);
+  });
+
+  it("no legal value of any numeric tunable makes a tick throw or break a ledger", () => {
+    const keys = Object.keys(makeConfig({}).tunables).filter(
+      (k) => typeof (makeConfig({}).tunables as unknown as Record<string, unknown>)[k] === "number",
+    );
+    for (const extreme of [-1e9, 0, 1e9]) {
+      const world = createWorld(3, makeConfig({ founderCount: 20 }));
+      for (const k of keys) applySetParam(world, k, extreme);
+      const e0 = totalEnergy(world);
+      const w0 = totalWater(world);
+      for (let i = 0; i < 5; i++) tick(world);
+      expect(totalEnergy(world)).toBe(e0);
+      expect(totalWater(world)).toBe(w0);
+    }
   });
 
   it("the new value survives serialization (defines the trajectory)", async () => {

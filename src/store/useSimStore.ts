@@ -604,6 +604,16 @@ export function startWorker(): Worker {
           report: { sinceTick: msg.sinceTick, nowTick: msg.nowTick, events: msg.events },
         });
         break;
+      case "fault":
+        // The worker is alive but has retired its world — to the user that is the same
+        // dead end as a crashed worker (world time has stopped; reload recovers), so it
+        // takes the same fatal path rather than masquerading as a non-fatal badge.
+        useSimStore.setState({
+          workerCrashed: true,
+          persistError: `the simulation stopped: ${msg.reason}`,
+          running: false,
+        });
+        break;
     }
   };
   // A throw that escapes the worker's message handler has no other channel: nothing logs

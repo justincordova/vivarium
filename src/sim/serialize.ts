@@ -16,6 +16,7 @@
 import { makeDefaultConfig } from "./config";
 import { ACTIONS, ARROWS, INFLUENCE_MAX } from "./constants";
 import { deserializeRng, serializeRng } from "./rng";
+import { sanitizeTunables } from "./tunables";
 import {
   Biome,
   type Config,
@@ -451,7 +452,9 @@ function reconcileTunables(loaded: Tunables | undefined): Tunables {
       view[key] = v;
     }
   }
-  return out;
+  // Finite is not legal: a hand-edited `.viv` with `HEAL_COST: -5` would otherwise
+  // load cleanly and throw from `transfer` on the first heal.
+  return sanitizeTunables(out);
 }
 
 export function deserialize(data: SaveBlob): World {

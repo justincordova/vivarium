@@ -13,10 +13,12 @@
  * transfer helpers — never render/ui. Node-testable (no Worker/DOM).
  */
 
+import { arrowCount } from "@sim/brain";
 import * as C from "@sim/constants";
 import { cellCompartment, fieldCompartment, transfer, transferUpTo } from "@sim/energy";
 import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import { registerLineage } from "@sim/history";
+import { clampTunable } from "@sim/tunables";
 import type { Allele, Corpse, Creature, Genome, Tunables, World } from "@sim/types";
 import { seedBrainWiring } from "@sim/world";
 import type { GenomePatch, PaintField, SpawnSpec } from "./protocol";
@@ -44,18 +46,21 @@ function clamp(v: number, lo: number, hi: number): number {
  * spawn can actually act (under `brainKind:'rule'` the brain is ignored). No RNG — spawns
  * are deterministic given the spec.
  */
-function genomeFromSpec(spec: SpawnSpec): Genome {
-  const weightsA = new Float32Array(C.ARROWS);
-  const weightsB = new Float32Array(C.ARROWS);
-  const enabledA = new Uint8Array(C.ARROWS);
-  const enabledB = new Uint8Array(C.ARROWS);
+function genomeFromSpec(spec: SpawnSpec, arrows: number): Genome {
+  const weightsA = new Float32Array(arrows);
+  const weightsB = new Float32Array(arrows);
+  const enabledA = new Uint8Array(arrows);
+  const enabledB = new Uint8Array(arrows);
   const g = { weightsA, weightsB, enabledA, enabledB } as Genome;
   for (const gene of TRAIT_GENES) {
     const [lo, hi] = TRAIT_RANGE[gene];
-    const v = clamp(spec.traits[gene] ?? (lo + hi) / 2, lo, hi);
+    // A non-finite trait falls back to mid-range: `clamp(NaN, …)` is NaN, and a NaN
+    // allele turns every derived stat (and the ledger arithmetic that reads them) NaN.
+    const raw = spec.traits[gene];
+    const v = clamp(typeof raw === "number" && Number.isFinite(raw) ? raw : (lo + hi) / 2, lo, hi);
     g[gene] = [v, v] as Allele;
   }
-  const hue = ((spec.hue % 360) + 360) % 360;
+  const hue = Number.isFinite(spec.hue) ? ((spec.hue % 360) + 360) % 360 : 0;
   g.hue = [hue, hue];
   return g;
 }
@@ -84,7 +89,7 @@ export function applySpawn(world: World, spec: SpawnSpec): number {
   }
   const x = clamp(spec.x, 0, world.config.worldWidth);
   const y = clamp(spec.y, 0, world.config.worldHeight);
-  const genome = genomeFromSpec(spec);
+  const genome = genomeFromSpec(spec, arrowCount(world.config.hidden));
   // Overlay the minimal forage/mate seed circuit so a patchbay-brained spawn can act
   // instead of sitting inert (an all-disabled brain is brain-dead). Deterministic.
   seedBrainWiring(genome, world.config.hidden);
@@ -98,7 +103,7 @@ export function applySpawn(world: World, spec: SpawnSpec): number {
     vy: 0,
     energy: 0,
     hydration: 0,
-    health: C.MAX_HEALTH_BASE,
+    health: world.config.tunables.MAX_HEALTH_BASE,
     age: 0,
     genome,
     hidden: new Float32Array(world.config.hidden),
@@ -178,6 +183,8 @@ export function applyEditGenome(world: World, id: number, patch: GenomePatch): b
     // `Number.isFinite` reject in `applySetParam` — the worker validates, never trusts
     // the sender (a hand-crafted postMessage can carry any float).
     if (!Number.isFinite(patch.value)) return false;
+    // A diploid gene has exactly two alleles; any other index would grow the tuple.
+    if (patch.allele !== 0 && patch.allele !== 1) return false;
     if (patch.gene === "hue") {
       const v = ((patch.value % 360) + 360) % 360;
       g.hue[patch.allele] = v;
@@ -190,7 +197,11 @@ export function applyEditGenome(world: World, id: number, patch: GenomePatch): b
     return true;
   }
   // arrow edit
-  if (patch.arrow < 0 || patch.arrow >= C.ARROWS) return false;
+  // Bound by THIS genome's arrow count, which follows `config.hidden` (an experiment
+  // world can differ from the default `C.ARROWS`).
+  if (!Number.isInteger(patch.arrow) || patch.arrow < 0 || patch.arrow >= g.weightsA.length) {
+    return false;
+  }
   // Same non-finite guard as the trait path: a NaN/±Infinity brain weight poisons the
   // forward pass and desyncs determinism. Reject rather than write it.
   if (patch.weight !== undefined && !Number.isFinite(patch.weight)) return false;
@@ -261,7 +272,10 @@ export function applyPaint(
   brush = 1,
 ): boolean {
   const cells = world.config.gridCols * world.config.gridRows;
-  if (cell < 0 || cell >= cells) return false;
+  // Integer only: a fractional (or NaN) index reads `undefined` from the typed array, so
+  // the ledger debit lands while the credit to `arr[1.5]` is a silent no-op — quanta
+  // destroyed. `cell < 0 || cell >= cells` alone lets both through.
+  if (!Number.isInteger(cell) || cell < 0 || cell >= cells) return false;
   // A non-finite `delta` poisons sim-read fields: `Math.round(NaN)` is NaN, which
   // persists in the Float32Array temperature/scent modulators (read by the deterministic
   // brain) → NaN sensors → NaN actions → irreversible determinism corruption, and throws
@@ -346,14 +360,16 @@ export function applyPaint(
  * Live-set a tunable in `world.config.tunables`. `tick()` reads every UI-mutable
  * tunable from there (never from `constants.ts`), so this changes the sim's behavior
  * on the next tick and is captured in the serialized `world.config`. Only known
- * numeric scalar keys are accepted. Returns true if applied.
+ * numeric scalar keys are accepted, and the value is clamped into the key's legal
+ * range (`clampTunable`). Returns true if applied.
  */
 export function applySetParam(world: World, key: string, value: number): boolean {
   const t = world.config.tunables as unknown as Record<string, unknown>;
-  if (!(key in t)) return false;
+  if (!Object.hasOwn(t, key)) return false;
   if (typeof t[key] !== "number") return false;
-  if (!Number.isFinite(value)) return false;
-  (world.config.tunables as unknown as Record<string, number>)[key] = value;
+  const clamped = clampTunable(key as keyof Tunables, value);
+  if (clamped === null) return false;
+  (world.config.tunables as unknown as Record<string, number>)[key] = clamped;
   return true;
 }
 

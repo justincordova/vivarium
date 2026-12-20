@@ -338,4 +338,8 @@ export type Event =
   // The "while you were away" report (Phase 5A.3): posted once after a catch-up that
   // produced lineage events. `sinceTick`/`nowTick` frame the window (narrated by
   // generation/tick, never wall-clock). Absent ⇒ no report (no catch-up or no drama).
-  | { t: "report"; sinceTick: number; nowTick: number; events: LineageEvent[] };
+  | { t: "report"; sinceTick: number; nowTick: number; events: LineageEvent[] }
+  // A tick threw. FATAL for this world: the worker has retired it (and its autosaver, so
+  // the half-applied tick is never persisted) and ignores further world commands. The
+  // last good autosave is intact, so a reload recovers.
+  | { t: "fault"; reason: string };

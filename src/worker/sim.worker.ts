@@ -14,6 +14,7 @@ import * as C from "@sim/constants";
 import { recordHistory } from "@sim/history";
 import { deserialize, type SaveBlob, serialize } from "@sim/serialize";
 import { tick } from "@sim/tick";
+import { sanitizeTunables } from "@sim/tunables";
 import type { Config, LineageEvent, World } from "@sim/types";
 import { createWorld } from "@sim/world";
 import { runCatchup, ticksOwed } from "./catchup";
@@ -24,6 +25,10 @@ import type { Command, Event } from "./protocol";
 
 /** How often (in ticks) to emit a `stats` message; frames emit every render step. */
 const STATS_INTERVAL = 100;
+/** Most ticks one `step` command may run (the UI's largest is 100). */
+const MAX_STEP_TICKS = 10_000;
+/** Most ticks per scheduled frame (the UI's fastest speed is 8). */
+const MAX_TICKS_PER_FRAME = 64;
 /** Real-time autosave cadence, ms (wall-clock, independent of MS_PER_TICK/speed). */
 const AUTOSAVE_INTERVAL_MS = 30_000;
 
@@ -75,9 +80,9 @@ function step(): void {
     loopHandle = null;
     return;
   }
-  for (let i = 0; i < ticksPerFrame; i++) {
-    tick(world);
-    recordHistory(world);
+  if (!advance(world, ticksPerFrame)) {
+    loopHandle = null;
+    return;
   }
   emitFrame();
   if (world.tick % STATS_INTERVAL < ticksPerFrame) emitStats();
@@ -90,6 +95,40 @@ function step(): void {
   const raw = msPerTick * ticksPerFrame;
   const delay = Number.isFinite(raw) && raw > 1 ? raw : 1;
   loopHandle = setTimeout(step, delay);
+}
+
+/**
+ * Advance `n` ticks. Returns false if a tick threw — the world has then been retired by
+ * `fault`, and the caller must not touch it again.
+ */
+function advance(w: World, n: number): boolean {
+  try {
+    for (let i = 0; i < n; i++) {
+      tick(w);
+      recordHistory(w);
+    }
+    return true;
+  } catch (e) {
+    fault(e);
+    return false;
+  }
+}
+
+/**
+ * A tick threw. Its half-applied mutations may have broken the closed ledgers, so the
+ * world is no longer trustworthy and must never be persisted: autosave would otherwise
+ * write it over the last good slot 30 seconds later, turning one bad tick into a
+ * permanently corrupt save. Retire everything and tell the UI; a reload resumes from the
+ * last good autosave. (Before this, the throw escaped `step()`, the loop silently died,
+ * and the autosave timer kept writing the broken world.)
+ */
+function fault(e: unknown): void {
+  bootGen++; // abandon any in-flight boot
+  stop();
+  stopAutosave();
+  autosaver = null;
+  world = null;
+  post({ t: "fault", reason: e instanceof Error ? e.message : String(e) });
 }
 
 function start(): void {
@@ -111,6 +150,9 @@ function init(seed: number, config: Config): void {
   stop();
   stopAutosave();
   autosaver = new Autosaver(idbStore, null);
+  // The config arrived over postMessage (a structured clone the worker owns), and its
+  // tunables may come from a hand-written share link — clamp before the sim reads them.
+  sanitizeTunables(config.tunables);
   world = createWorld(seed, config);
   recordHistory(world);
   // Emit an initial frame + stats so the UI paints the cold world before play.
@@ -243,6 +285,7 @@ async function boot(
       }
     }
     if (world === null) {
+      sanitizeTunables(config.tunables); // see `init`
       world = createWorld(seed, config);
       recordHistory(world);
     }
@@ -277,13 +320,21 @@ async function boot(
     const owed = ticksOwed(world, loadedRealTime, Date.now());
     if (owed > 0) {
       post({ t: "catchupProgress", done: 0, total: owed });
-      runCatchup(
-        world,
-        owed,
-        (done, total) => post({ t: "catchupProgress", done, total }),
-        undefined,
-        awayEvents,
-      );
+      try {
+        runCatchup(
+          world,
+          owed,
+          (done, total) => post({ t: "catchupProgress", done, total }),
+          undefined,
+          awayEvents,
+        );
+      } catch (e) {
+        // Same rule as a live tick: a half-replayed world must not be autosaved over the
+        // good save it was loaded from. `fault` retires it; `ready` releases the overlay.
+        fault(e);
+        post({ t: "ready" });
+        return;
+      }
     } else {
       post({ t: "catchupProgress", done: 0, total: 0 });
     }
@@ -346,11 +397,9 @@ function stopAutosave(): void {
  */
 function stepTicks(n: number): void {
   if (world === null || running) return;
-  const count = Math.max(0, Math.floor(n));
-  for (let i = 0; i < count; i++) {
-    tick(world);
-    recordHistory(world);
-  }
+  // Capped: the loop is synchronous, so a crafted `step: 1e9` would hang the worker.
+  const count = Number.isFinite(n) ? Math.min(MAX_STEP_TICKS, Math.max(0, Math.floor(n))) : 0;
+  if (!advance(world, count)) return;
   emitFrame();
   emitStats();
 }
@@ -457,7 +506,7 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       // postMessage per reschedule) that pins a core and starves the sim, reachable from
       // a hand-crafted share URL or devtools postMessage. Coerce anything invalid to 1.
       const n = Math.floor(cmd.ticksPerFrame);
-      ticksPerFrame = Number.isFinite(n) && n >= 1 ? n : 1;
+      ticksPerFrame = Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_TICKS_PER_FRAME) : 1;
       break;
     }
     case "inspect": {

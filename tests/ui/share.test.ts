@@ -51,6 +51,19 @@ describe("URL hash encode/parse", () => {
     expect(parseHash("#seed=1.9")).toEqual({ seed: 1 });
     expect(parseHash("#seed=-3.7")).toEqual({ seed: -3 });
   });
+
+  it("drops unknown and non-numeric tunable keys from a link", () => {
+    expect(parseHash("#seed=1&t.NOT_A_TUNABLE=3&t.toString=1&t.CREATURE_CAP=")).toEqual({
+      seed: 1,
+    });
+  });
+
+  it("clamps a link's tunables into their legal range", () => {
+    expect(parseHash("#seed=1&t.HEAL_COST=-5&t.TICKS_PER_DAY=0")).toEqual({
+      seed: 1,
+      tunables: { HEAL_COST: 0, TICKS_PER_DAY: 1 },
+    });
+  });
 });
 
 /** Gzip a string the same way `share.ts` does, and wrap it in a `File`. */

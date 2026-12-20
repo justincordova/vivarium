@@ -10,7 +10,10 @@
  * flag). A full evolved world travels by file export, not by URL.
  */
 
+import { makeDefaultConfig } from "@sim/config";
 import type { SaveBlob } from "@sim/serialize";
+import { clampTunable } from "@sim/tunables";
+import type { Tunables } from "@sim/types";
 
 /** The subset of world creation encoded in the URL hash — a reproducible cold start. */
 export interface ShareParams {
@@ -36,14 +39,20 @@ export function parseHash(hash: string): ShareParams | null {
   if (!Number.isFinite(seed)) return null;
 
   const tunables: Record<string, number> = {};
+  const defaults = makeDefaultConfig().tunables as unknown as Record<string, unknown>;
+  // Only known numeric tunables, clamped into their legal range — the same rule the
+  // worker applies, done here too so the sliders display what the world will run.
+  const accept = (key: string, raw: string): void => {
+    if (typeof defaults[key] !== "number" || raw.trim() === "") return;
+    const v = clampTunable(key as keyof Tunables, Number(raw));
+    if (v !== null) tunables[key] = v;
+  };
   // `mut` is a friendly alias for the mutation-rate multiplier.
   const mut = params.get("mut");
-  if (mut !== null && Number.isFinite(Number(mut))) tunables.MUT_GLOBAL = Number(mut);
+  if (mut !== null) accept("MUT_GLOBAL", mut);
   // Generic `t.KEY=value` tunable overrides.
   for (const [k, v] of params) {
-    if (k.startsWith("t.") && Number.isFinite(Number(v))) {
-      tunables[k.slice(2)] = Number(v);
-    }
+    if (k.startsWith("t.")) accept(k.slice(2), v);
   }
   return Object.keys(tunables).length > 0 ? { seed, tunables } : { seed };
 }
