@@ -27,6 +27,8 @@ const CORPSE_COLOR = "hsl(28 18% 46%)";
  * dense world stays at frame rate (the flat silhouette still conveys all the genome
  * channels). Tuned to comfortably exceed the default creature cap. */
 const RICH_RENDER_MAX = 220;
+/** Opacity of creatures outside the spotlit bloodline — faded, but still there. */
+const SPOTLIGHT_DIM_ALPHA = 0.22;
 
 /** Muted per-biome fill colors (chrome-adjacent; creatures remain the vivid focus).
  * Index by `Biome` enum value: 0 Water, 1 Grassland, 2 Forest, 3 Barren, 4 Rock.
@@ -325,12 +327,16 @@ function drawCreature(
  * `selectedId` (the inspected or followed creature) gets a ring so clicking something
  * actually points at it — without one, opening the inspector tells you about a creature
  * you then have to find again by eye in a crowd.
+ *
+ * `spotlight` (a lineage root id) dims every creature outside that bloodline, so its
+ * members stand out as a group wherever they have spread.
  */
 export function draw(
   frame: RenderFrame,
   ctx: CanvasRenderingContext2D,
   cam: Camera,
   selectedId: number | null = null,
+  spotlight: number | null = null,
 ): void {
   ctx.fillStyle = BACKGROUND;
   ctx.fillRect(0, 0, cam.viewW, cam.viewH);
@@ -396,8 +402,11 @@ export function draw(
     if (sx < -margin || sy < -margin || sx > cam.viewW + margin || sy > cam.viewH + margin) {
       continue;
     }
+    const dimmed = spotlight !== null && (c.lineage[i] as number) !== spotlight;
+    ctx.globalAlpha = dimmed ? SPOTLIGHT_DIM_ALPHA : 1;
     // Rich detail only pays off when the creature is big enough on screen to see it.
     drawCreature(ctx, sx, sy, c.heading[i] as number, rPx, a, rich && rPx > 2.5);
+    ctx.globalAlpha = 1;
 
     if (selectedId !== null && (c.ids[i] as number) === selectedId) {
       drawSelection(ctx, sx, sy, rPx);

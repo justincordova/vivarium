@@ -205,6 +205,11 @@ interface SimState {
   followId: number | null;
   /** The lineage a "find" request last came back empty for (it has no one left), or null. */
   lineageGone: number | null;
+  /**
+   * The bloodline picked from the chronicle: its members are drawn at full strength and
+   * everyone else is dimmed, so a lineage reads as a group, not just its eldest. Null = off.
+   */
+  spotlight: number | null;
   /** Non-null while offline catch-up is replaying owed ticks on boot (drives the overlay). */
   catchup: CatchupState | null;
   /** Whether offline catch-up replays owed ticks on reopen (a persisted user pref). */
@@ -284,6 +289,8 @@ interface SimState {
   setFollow(id: number | null): void;
   /** Find a living member of a founder lineage, then inspect and follow it. */
   locateLineage(lineage: number): void;
+  /** Stop spotlighting a bloodline. */
+  clearSpotlight(): void;
   setCatchupEnabled(enabled: boolean): void;
   setScienceMode(enabled: boolean): void;
   setPanelsOpen(open: boolean): void;
@@ -369,6 +376,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   tool: "inspect",
   followId: null,
   lineageGone: null,
+  spotlight: null,
   catchup: null,
   catchupEnabled: readCatchupPref(),
   persistError: null,
@@ -510,8 +518,11 @@ export const useSimStore = create<SimState>((set, get) => ({
   },
   locateLineage(lineage) {
     dismissedId = null;
-    set({ lineageGone: null });
+    set({ lineageGone: null, spotlight: lineage });
     send({ t: "locate", lineage });
+  },
+  clearSpotlight() {
+    set({ spotlight: null });
   },
   setCatchupEnabled(enabled) {
     writeCatchupPref(enabled);
@@ -680,7 +691,9 @@ export function startWorker(): Worker {
         break;
       case "located":
         useSimStore.setState(
-          msg.id === null ? { lineageGone: msg.lineage } : { followId: msg.id, lineageGone: null },
+          msg.id === null
+            ? { lineageGone: msg.lineage, spotlight: null }
+            : { followId: msg.id, lineageGone: null },
         );
         break;
       case "creatureGone": {
@@ -742,6 +755,8 @@ export function startWorker(): Worker {
         if (msg.paramSeq !== undefined) paramAcked = Math.max(paramAcked, msg.paramSeq);
         useSimStore.setState((s) => ({
           worldEpoch: msg.gen,
+          // Lineage ids belong to one world; a spotlight never carries over a swap.
+          spotlight: msg.gen === s.worldEpoch ? s.spotlight : null,
           origin: msg.origin,
           params: paramAcked >= paramSent ? msg.tunables : s.params,
           detached: msg.origin?.edited ?? false,

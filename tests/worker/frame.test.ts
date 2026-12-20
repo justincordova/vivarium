@@ -251,6 +251,19 @@ describe("populationByLineageRoot", () => {
     // Never more distinct roots than founders (all lineages trace to a founder).
     expect(Object.keys(counts).length).toBeLessThanOrEqual(world.config.founderCount);
   });
+
+  it("the render frame tags each creature with the same root (drives the spotlight)", () => {
+    const world = createWorld(1, makeConfig({}));
+    for (let i = 0; i < 300; i++) {
+      tick(world);
+      recordHistory(world);
+    }
+    const c = buildRenderFrame(world).creatures;
+    for (let i = 0; i < c.count; i++) {
+      const id = c.ids[i] as number;
+      expect(c.lineage[i]).toBe(world.lineageRoots[id] ?? id);
+    }
+  });
 });
 
 describe("buildTraitBins", () => {

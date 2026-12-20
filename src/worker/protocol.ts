@@ -51,6 +51,8 @@ export interface CreatureFrame {
   age: Float32Array;
   /** expressed `speed` — drives fin prominence + tail length (procedural body plan). */
   speed: Float32Array;
+  /** Root id of the creature's bloodline — lets the renderer spotlight one lineage. */
+  lineage: Int32Array;
 }
 
 /** Plants as a lean struct-of-arrays: position + energy fraction + hue. */

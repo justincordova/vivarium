@@ -77,11 +77,12 @@ export function SimCanvas(): React.ReactElement {
     if (ctx === null) return;
 
     // What the canvas currently shows, so the loop can skip identical redraws.
-    const drawn: { frame: RenderFrame | null; cam: Camera | null; selected: number | null } = {
-      frame: null,
-      cam: null,
-      selected: null,
-    };
+    const drawn: {
+      frame: RenderFrame | null;
+      cam: Camera | null;
+      selected: number | null;
+      spotlight: number | null;
+    } = { frame: null, cam: null, selected: null, spotlight: null };
 
     const fitCanvas = (): void => {
       // Resizing the backing store clears it — force the next loop to repaint.
@@ -180,11 +181,17 @@ export function SimCanvas(): React.ReactElement {
           s.inspected !== null && s.inspectedGoneAt === null ? s.inspected.id : s.followId;
         // A frame repaints the whole viewport, so an unchanged frame, camera and selection
         // would draw identical pixels — skip it (a paused world then costs nothing).
-        if (frame !== drawn.frame || cam !== drawn.cam || selected !== drawn.selected) {
-          draw(frame, ctx, cam, selected);
+        if (
+          frame !== drawn.frame ||
+          cam !== drawn.cam ||
+          selected !== drawn.selected ||
+          s.spotlight !== drawn.spotlight
+        ) {
+          draw(frame, ctx, cam, selected, s.spotlight);
           drawn.frame = frame;
           drawn.cam = cam;
           drawn.selected = selected;
+          drawn.spotlight = s.spotlight;
         }
       }
       raf = requestAnimationFrame(loop);

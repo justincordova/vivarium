@@ -47,7 +47,7 @@ export const SHORTCUT_HELP: ReadonlyArray<{ keys: string; does: string }> = [
   { keys: "→ / shift →", does: "step 1 / 100 ticks (pauses)" },
   { keys: "1 2 3 4", does: "speed 1× 2× 4× 8×" },
   { keys: "i s x [ ]", does: "inspect · spawn · delete · drought · flood" },
-  { keys: "esc", does: "deselect, stop following, back to inspect, close panels" },
+  { keys: "esc", does: "deselect, stop following, clear highlight, back to inspect, close panels" },
   { keys: "g", does: "toggle science mode" },
   { keys: "l", does: "open / close the laboratory" },
   { keys: "h", does: "hide / show the side panels" },
@@ -148,6 +148,7 @@ export function useShortcuts(
         case "escape":
           s.clearInspected();
           s.setFollow(null);
+          s.clearSpotlight();
           s.setTool("inspect");
           setHelp(() => false);
           useLabStore.getState().setOpen(false);

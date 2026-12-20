@@ -1452,7 +1452,9 @@ efficiently.
 - **The inspector is live.** The worker watches the inspected creature and pushes its card
   every few ticks; when it dies the card turns into an epilogue ("gone from the world at
   tick N") instead of freezing. Chronicle entries are buttons that find and follow the
-  eldest living member of that bloodline.
+  eldest living member of that bloodline and spotlight it: every creature outside the
+  line is dimmed (the frame carries each creature's lineage root) until Esc or a world
+  swap clears it.
 - **Keyboard first.** Space play/pause, → step (shift: 100), 1–4 speed, i/s/x/[/] tools,
   g science mode, l laboratory, h panels, ? help, Esc to clear. Shortcuts are listed in the
   legend and ignored while typing or adjusting a slider.

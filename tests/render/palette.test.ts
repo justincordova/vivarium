@@ -32,6 +32,7 @@ function frameOf(v: {
     toxicity: Float32Array.of(v.toxicity ?? 0),
     age: Float32Array.of(v.age ?? 0),
     speed: Float32Array.of(v.speed ?? 5),
+    lineage: Int32Array.of(1),
   };
 }
 
