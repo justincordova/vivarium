@@ -18,6 +18,13 @@ export interface SpatialPoint {
   y: number;
 }
 
+/**
+ * Ceiling on the dense grid's cell count. Sim positions are clamped to the world
+ * (≤ ~41×41 cells at the default size), so only a corrupted position can hit this —
+ * and it should fail loudly rather than allocate gigabytes.
+ */
+const MAX_GRID_CELLS = 1 << 22;
+
 /** Boundary rule (pinned): a point is "within radius" iff `dist <= radius`. */
 function withinRadius(dx: number, dy: number, radius: number): boolean {
   return dx * dx + dy * dy <= radius * radius;
@@ -28,29 +35,62 @@ function withinRadius(dx: number, dy: number, radius: number): boolean {
  * point array; rebuilt (not incrementally updated) each tick by the caller. Cell
  * size is passed in — it is a query-cost knob, not a correctness one.
  */
-export class SpatialHash {
+export class SpatialHash<P extends SpatialPoint = SpatialPoint> {
   readonly cellSize: number;
   /**
-   * cellKey → indices into `points` occupying that cell. Keys are strings
-   * (`"cx,cy"`) to avoid the integer-packing aliasing that would make two distinct
-   * cells share a bucket for large or negative cell coords. The `Map` is only ever
-   * `.get`-queried by key, never iterated, so its insertion order does not affect
-   * determinism.
+   * A dense grid of buckets over exactly the block of cells the points occupy:
+   * `buckets[(cy - minCy) * cols + (cx - minCx)]` holds the indices into `points` in
+   * that cell, in insertion order. Dense rather than a `Map<"cx,cy">` because this is
+   * rebuilt every tick for every plant (tens of thousands), and string keys made the
+   * build and every query allocate. Bounding the grid to the occupied block also
+   * bounds every query: a cell outside it is empty by construction, so the scan
+   * clamps to it — a huge radius costs the occupied area, not `radius²`.
    */
-  private readonly cells: Map<string, number[]>;
-  private readonly points: readonly SpatialPoint[];
+  private readonly buckets: (number[] | undefined)[];
+  private readonly minCx: number;
+  private readonly minCy: number;
+  private readonly cols: number;
+  private readonly rows: number;
+  private readonly points: readonly P[];
 
-  constructor(points: readonly SpatialPoint[], cellSize: number) {
+  constructor(points: readonly P[], cellSize: number) {
     if (cellSize <= 0) throw new Error("cellSize must be > 0");
     this.cellSize = cellSize;
     this.points = points;
-    this.cells = new Map();
+    let minCx = Number.POSITIVE_INFINITY;
+    let minCy = Number.POSITIVE_INFINITY;
+    let maxCx = Number.NEGATIVE_INFINITY;
+    let maxCy = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i] as SpatialPoint;
+      const cx = this.cellCoord(p.x);
+      const cy = this.cellCoord(p.y);
+      // A non-finite position has no cell (it was never returned by a query under the
+      // old string-keyed map either, since queries only visit integer cells).
+      if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+      if (cx < minCx) minCx = cx;
+      if (cx > maxCx) maxCx = cx;
+      if (cy < minCy) minCy = cy;
+      if (cy > maxCy) maxCy = cy;
+    }
+    const empty = minCx > maxCx;
+    this.minCx = empty ? 0 : minCx;
+    this.minCy = empty ? 0 : minCy;
+    this.cols = empty ? 0 : maxCx - minCx + 1;
+    this.rows = empty ? 0 : maxCy - minCy + 1;
+    if (this.cols * this.rows > MAX_GRID_CELLS) {
+      throw new Error(`spatial extent too large (${this.cols}×${this.rows} cells)`);
+    }
+    this.buckets = new Array(this.cols * this.rows);
     // Index by array position (index-based; no Set/Object.keys iteration).
     for (let i = 0; i < points.length; i++) {
       const p = points[i] as SpatialPoint;
-      const key = this.cellKey(this.cellCoord(p.x), this.cellCoord(p.y));
-      const bucket = this.cells.get(key);
-      if (bucket === undefined) this.cells.set(key, [i]);
+      const cx = this.cellCoord(p.x);
+      const cy = this.cellCoord(p.y);
+      if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+      const k = (cy - this.minCy) * this.cols + (cx - this.minCx);
+      const bucket = this.buckets[k];
+      if (bucket === undefined) this.buckets[k] = [i];
       else bucket.push(i);
     }
   }
@@ -59,25 +99,22 @@ export class SpatialHash {
     return Math.floor(v / this.cellSize);
   }
 
-  /** Deterministic, aliasing-free cell key from integer cell coords. */
-  private cellKey(cx: number, cy: number): string {
-    return `${cx},${cy}`;
-  }
-
   /**
    * Collect indices of every point whose cell overlaps the query disc's bounding
    * box. A superset of the true neighbors (callers apply the exact `withinRadius`
    * test); scanning the bounding block of cells is what makes the query cheap.
+   * Visits cells column-major (cx outer, cy inner), each bucket in insertion order.
    */
   private candidateIndices(x: number, y: number, radius: number): number[] {
     const out: number[] = [];
-    const minCx = this.cellCoord(x - radius);
-    const maxCx = this.cellCoord(x + radius);
-    const minCy = this.cellCoord(y - radius);
-    const maxCy = this.cellCoord(y + radius);
+    const lo = (v: number, min: number): number => Math.max(min, this.cellCoord(v));
+    const minCx = lo(x - radius, this.minCx);
+    const maxCx = Math.min(this.minCx + this.cols - 1, this.cellCoord(x + radius));
+    const minCy = lo(y - radius, this.minCy);
+    const maxCy = Math.min(this.minCy + this.rows - 1, this.cellCoord(y + radius));
     for (let cx = minCx; cx <= maxCx; cx++) {
       for (let cy = minCy; cy <= maxCy; cy++) {
-        const bucket = this.cells.get(this.cellKey(cx, cy));
+        const bucket = this.buckets[(cy - this.minCy) * this.cols + (cx - this.minCx)];
         if (bucket === undefined) continue;
         for (let b = 0; b < bucket.length; b++) out.push(bucket[b] as number);
       }
@@ -94,10 +131,28 @@ export class SpatialHash {
     const candidates = this.candidateIndices(x, y, radius);
     const out: number[] = [];
     for (let i = 0; i < candidates.length; i++) {
-      const p = this.points[candidates[i] as number] as SpatialPoint;
+      const p = this.points[candidates[i] as number] as P;
       const dx = p.x - x;
       const dy = p.y - y;
       if (withinRadius(dx, dy, radius)) out.push(p.id);
+    }
+    return out;
+  }
+
+  /**
+   * The indexed point objects themselves within `radius` of `(x, y)`, in the same
+   * order `queryWithin` returns their ids. Lets a caller that indexed its entities
+   * directly (plants, corpses — whose positions never change mid-tick) skip an
+   * id→entity lookup per neighbor.
+   */
+  pointsWithin(x: number, y: number, radius: number): P[] {
+    const candidates = this.candidateIndices(x, y, radius);
+    const out: P[] = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const p = this.points[candidates[i] as number] as P;
+      const dx = p.x - x;
+      const dy = p.y - y;
+      if (withinRadius(dx, dy, radius)) out.push(p);
     }
     return out;
   }
@@ -110,17 +165,12 @@ export class SpatialHash {
    * `predicate` lets the caller express food/threat/mate classification (which is
    * relative to the perceiving creature).
    */
-  nearestWithin(
-    x: number,
-    y: number,
-    radius: number,
-    predicate: (p: SpatialPoint) => boolean,
-  ): SpatialPoint | null {
+  nearestWithin(x: number, y: number, radius: number, predicate: (p: P) => boolean): P | null {
     const candidates = this.candidateIndices(x, y, radius);
-    let best: SpatialPoint | null = null;
+    let best: P | null = null;
     let bestDistSq = Number.POSITIVE_INFINITY;
     for (let i = 0; i < candidates.length; i++) {
-      const p = this.points[candidates[i] as number] as SpatialPoint;
+      const p = this.points[candidates[i] as number] as P;
       const dx = p.x - x;
       const dy = p.y - y;
       if (!withinRadius(dx, dy, radius)) continue;
@@ -149,12 +199,12 @@ export class SpatialHash {
     x: number,
     y: number,
     radius: number,
-    predicate: (p: SpatialPoint) => boolean = () => true,
+    predicate: (p: P) => boolean = () => true,
   ): number {
     const candidates = this.candidateIndices(x, y, radius);
     let count = 0;
     for (let i = 0; i < candidates.length; i++) {
-      const p = this.points[candidates[i] as number] as SpatialPoint;
+      const p = this.points[candidates[i] as number] as P;
       const dx = p.x - x;
       const dy = p.y - y;
       if (withinRadius(dx, dy, radius) && predicate(p)) count++;

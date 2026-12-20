@@ -41,6 +41,23 @@ export function cellCompartment(arr: Int32Array, index: number): Compartment {
 }
 
 /**
+ * A reusable cell compartment whose `index` the caller moves along — for whole-grid
+ * passes (light influx/decay touch every cell every tick), where allocating a fresh
+ * `cellCompartment` closure pair per cell was the single largest cost of a tick. Same
+ * contract as `cellCompartment`; only the allocation differs.
+ */
+export class CellCursor implements Compartment {
+  index = 0;
+  constructor(private readonly arr: Int32Array) {}
+  get(): number {
+    return this.arr[this.index] as number;
+  }
+  add(delta: number): void {
+    this.arr[this.index] = (this.arr[this.index] as number) + delta;
+  }
+}
+
+/**
  * Move exactly `qty` integer quanta from `from` to `to`. **This is the only
  * sanctioned way to move energy or water.** Guards:
  *  - `qty` must be a non-negative integer (a non-integer or negative amount is a

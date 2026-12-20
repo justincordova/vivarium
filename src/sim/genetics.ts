@@ -241,6 +241,19 @@ export function mutate(child: Genome, mutation: RNG, t: Tunables): boolean {
 export function distance(a: Genome, b: Genome, t: Tunables): number {
   const ea = deriveExpressed(a.weightsA, a.weightsB, a.enabledA, a.enabledB);
   const eb = deriveExpressed(b.weightsA, b.weightsB, b.enabledA, b.enabledB);
+  return expressedDistance(ea, eb, t);
+}
+
+/**
+ * `distance` over two already-expressed brains — for callers holding a cached
+ * expression (the tick's per-creature `derived`), which skips re-deriving both
+ * genomes on every pairwise comparison.
+ */
+export function expressedDistance(
+  ea: { weights: Float32Array; enabled: Uint8Array },
+  eb: { weights: Float32Array; enabled: Uint8Array },
+  t: Tunables,
+): number {
   const n = ea.weights.length;
   let sumSq = 0;
   let hamming = 0;

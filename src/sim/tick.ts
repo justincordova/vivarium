@@ -21,6 +21,7 @@ import { derive, patchbayThinkCached, ruleThink, tanhApprox } from "./brain";
 // like world.ts does, not from world.config.tunables).
 import { INFLUENCE_MAX, INFLUENCE_REFILL_TICKS, SENSORS } from "./constants";
 import {
+  CellCursor,
   type Compartment,
   cellCompartment,
   fieldCompartment,
@@ -28,7 +29,7 @@ import {
   transfer,
   transferUpTo,
 } from "./energy";
-import { crossover, distance, expressTrait, mutate, plantSeed } from "./genetics";
+import { crossover, expressedDistance, expressTrait, mutate, plantSeed } from "./genetics";
 import { pushEvent, registerLineage } from "./history";
 import { localDensity, SpatialHash, type SpatialPoint } from "./spatial";
 import { growthMultiplier, moveCostMultiplier } from "./terrain";
@@ -38,6 +39,7 @@ import {
   type Config,
   type Corpse,
   type Creature,
+  type DerivedBrain,
   type Nest,
   type Plant,
   Sensor,
@@ -92,15 +94,21 @@ interface Snapshot {
   /** id → creature, for O(1) percept-to-entity resolution. */
   byId: Map<number, Creature>;
   hash: SpatialHash;
-  plantHash: SpatialHash;
-  plantById: Map<number, Plant>;
+  /**
+   * Plants indexed directly (a plant never moves, and `world.plants` is only replaced
+   * in the resolve phase after every creature has acted), so a query yields the plant
+   * objects with no per-tick copy and no id→plant map over tens of thousands.
+   */
+  plantHash: SpatialHash<Plant>;
   /**
    * Corpses, indexed like plants. Meat is a food source, so it must be PERCEIVABLE:
    * `tryEat`'s corpse branch can only fire if `plan.foodId` can name a corpse, and
    * `foodId` comes solely from the food percept built off these hashes.
    */
-  corpseHash: SpatialHash;
-  corpseById: Map<number, Corpse>;
+  corpseHash: SpatialHash<Corpse>;
+  /** Whether `world.plants`/`world.corpses` are id-ascending (see `findById`). */
+  plantsSorted: boolean;
+  corpsesSorted: boolean;
   /** committed mate-target per creature id, from the prior tick (for rendezvous). */
   committedTargetById: Map<number, number>;
 }
@@ -109,8 +117,8 @@ interface Snapshot {
 const HASH_CELL = 10;
 
 function snapshot(world: World): Snapshot {
+  // Creatures DO move during the act phase, so their index is over frozen copies.
   const pts: SpatialPoint[] = world.creatures.map((c) => ({ id: c.id, x: c.x, y: c.y }));
-  const plantPts: SpatialPoint[] = world.plants.map((p) => ({ id: p.id, x: p.x, y: p.y }));
   const committed = new Map<number, number>();
   const byId = new Map<number, Creature>();
   for (let i = 0; i < world.creatures.length; i++) {
@@ -118,27 +126,48 @@ function snapshot(world: World): Snapshot {
     committed.set(c.id, c.ruleState.targetId);
     byId.set(c.id, c);
   }
-  const plantById = new Map<number, Plant>();
-  for (let i = 0; i < world.plants.length; i++) {
-    const p = world.plants[i] as Plant;
-    plantById.set(p.id, p);
-  }
-  const corpsePts: SpatialPoint[] = world.corpses.map((c) => ({ id: c.id, x: c.x, y: c.y }));
-  const corpseById = new Map<number, Corpse>();
-  for (let i = 0; i < world.corpses.length; i++) {
-    const c = world.corpses[i] as Corpse;
-    corpseById.set(c.id, c);
-  }
   return {
     creatures: world.creatures.slice(),
     byId,
     hash: new SpatialHash(pts, HASH_CELL),
-    plantHash: new SpatialHash(plantPts, HASH_CELL),
-    plantById,
-    corpseHash: new SpatialHash(corpsePts, HASH_CELL),
-    corpseById,
+    plantHash: new SpatialHash(world.plants, HASH_CELL),
+    plantsSorted: idsAscending(world.plants),
+    corpseHash: new SpatialHash(world.corpses, HASH_CELL),
+    corpsesSorted: idsAscending(world.corpses),
     committedTargetById: committed,
   };
+}
+
+/** Whether `arr` is in strictly ascending id order (what `findById` can binary-search). */
+function idsAscending(arr: readonly { id: number }[]): boolean {
+  for (let i = 1; i < arr.length; i++) {
+    if ((arr[i] as { id: number }).id <= (arr[i - 1] as { id: number }).id) return false;
+  }
+  return true;
+}
+
+/**
+ * The entity with `id` in an id-keyed array. `world.plants`/`world.corpses` are kept in
+ * ascending id order (ids are minted monotonically and appended; removal filters in
+ * order), so `sorted` is normally true and this is a binary search. An array that is
+ * not sorted (a hand-edited save) gets a linear scan — slower, never wrong.
+ */
+function findById<T extends { id: number }>(
+  arr: readonly T[],
+  id: number,
+  sorted: boolean,
+): T | undefined {
+  if (!sorted) return arr.find((e) => e.id === id);
+  let lo = 0;
+  let hi = arr.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const m = arr[mid] as T;
+    if (m.id === id) return m;
+    if (m.id < id) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return undefined;
 }
 
 // ── Sense: build a RuleContext for one creature from the snapshot ────────────
@@ -154,10 +183,22 @@ function isThreat(self: Creature, other: Creature, t: Config["tunables"]): boole
   return attackPower(other) > defenseScale(self) * t.THREAT_MARGIN;
 }
 function isMate(self: Creature, other: Creature, t: Config["tunables"]): boolean {
+  // The cheap energy gate first, then the genetic distance over each creature's cached
+  // expressed brain (the same value `distance` would re-derive from both genomes).
   return (
-    distance(self.genome, other.genome, t) < t.SPECIES_COMPAT_THRESHOLD &&
-    other.energy > expressTrait(other.genome.matingThreshold)
+    other.energy > expressTrait(other.genome.matingThreshold) &&
+    expressedDistance(expressed(self), expressed(other), t) < t.SPECIES_COMPAT_THRESHOLD
   );
+}
+
+/**
+ * A creature's expressed brain, derived once and cached on `creature.derived` — the
+ * same cache the patchbay forward pass reads. A pure function of the genome, which is
+ * fixed for a creature's life except through a god-power edit (which clears the cache).
+ */
+function expressed(c: Creature): DerivedBrain {
+  if (c.derived === undefined) c.derived = derive(c.genome);
+  return c.derived;
 }
 
 function senseContext(
@@ -176,12 +217,15 @@ function senseContext(
   const t = world.config.tunables;
   const senseRadius = expressTrait(self.genome.senseRadius);
 
+  // Creatures within sense radius — one bounded spatial query (O(neighbors), not O(N)),
+  // shared by the food/threat/mate percepts and the kin scan below, which all asked
+  // the hash the identical question.
+  const creatureNeighbors = snap.hash.queryWithin(self.x, self.y, senseRadius);
+
   const nearest = (predicate: (o: Creature) => boolean, allowPlants: boolean): Percept | null => {
     let best: Creature | Plant | Corpse | null = null;
     let bestD = Number.POSITIVE_INFINITY;
     let bestIsAgent = false;
-    // Creatures — bounded query over the spatial hash (O(neighbors), not O(N)).
-    const creatureNeighbors = snap.hash.queryWithin(self.x, self.y, senseRadius);
     for (let i = 0; i < creatureNeighbors.length; i++) {
       const o = snap.byId.get(creatureNeighbors[i] as number);
       if (o === undefined || o.id === self.id) continue;
@@ -196,10 +240,9 @@ function senseContext(
     }
     // Plants (for food only) — bounded query over the plant hash.
     if (allowPlants && expressTrait(self.genome.diet) < 1) {
-      const plantNeighbors = snap.plantHash.queryWithin(self.x, self.y, senseRadius);
+      const plantNeighbors = snap.plantHash.pointsWithin(self.x, self.y, senseRadius);
       for (let i = 0; i < plantNeighbors.length; i++) {
-        const p = snap.plantById.get(plantNeighbors[i] as number);
-        if (p === undefined) continue;
+        const p = plantNeighbors[i] as Plant;
         const d = dist(self.x, self.y, p.x, p.y);
         if (d > senseRadius) continue;
         if (d < bestD || (d === bestD && best !== null && p.id < best.id)) {
@@ -215,10 +258,9 @@ function senseContext(
     // corpse→fertility→plants. A meat-eater (`diet > 0`) must be able to sense carrion,
     // exactly as a plant-eater (`diet < 1`) senses plants above.
     if (allowPlants && expressTrait(self.genome.diet) > 0) {
-      const corpseNeighbors = snap.corpseHash.queryWithin(self.x, self.y, senseRadius);
+      const corpseNeighbors = snap.corpseHash.pointsWithin(self.x, self.y, senseRadius);
       for (let i = 0; i < corpseNeighbors.length; i++) {
-        const co = snap.corpseById.get(corpseNeighbors[i] as number);
-        if (co === undefined) continue;
+        const co = corpseNeighbors[i] as Corpse;
         const d = dist(self.x, self.y, co.x, co.y);
         if (d > senseRadius) continue;
         if (d < bestD || (d === bestD && best !== null && co.id < best.id)) {
@@ -332,9 +374,8 @@ function senseContext(
   let kinCount = 0;
   let nearestKin: Creature | null = null;
   let nearestKinD = Number.POSITIVE_INFINITY;
-  const kinNeighbors = snap.hash.queryWithin(self.x, self.y, senseRadius);
-  for (let i = 0; i < kinNeighbors.length; i++) {
-    const o = snap.byId.get(kinNeighbors[i] as number);
+  for (let i = 0; i < creatureNeighbors.length; i++) {
+    const o = snap.byId.get(creatureNeighbors[i] as number);
     if (o === undefined || o.id === self.id) continue;
     if ((world.lineageRoots[o.id] ?? o.id) !== selfRoot) continue;
     const d = dist(self.x, self.y, o.x, o.y);
@@ -728,7 +769,7 @@ function applyCreature(
 
   // Eat: nearest food in reach (plant or corpse), diet-scaled; remainder → fertility.
   if (plan.intents.eat && plan.foodId !== null) {
-    tryEat(world, c, plan.foodId, t);
+    tryEat(world, c, plan.foodId, t, snap);
   }
 
   // Attack: contest against the committed target if in reach and stronger.
@@ -809,15 +850,23 @@ function tryNest(world: World, c: Creature, reservoir: Compartment, t: Config["t
   }
 }
 
-function tryEat(world: World, c: Creature, foodId: number, t: Config["tunables"]): void {
+function tryEat(
+  world: World,
+  c: Creature,
+  foodId: number,
+  t: Config["tunables"],
+  snap: Snapshot,
+): void {
   const r = reach(c, t);
   const diet = expressTrait(c.genome.diet);
   const digest = expressTrait(c.genome.digestionEfficiency);
 
-  // Plant?
-  for (let i = 0; i < world.plants.length; i++) {
-    const p = world.plants[i] as Plant;
-    if (p.id !== foodId) continue;
+  // Plant? A binary search rather than a linear scan of `world.plants` (tens of
+  // thousands, once per eater per tick). Plants and corpses are only added/removed in
+  // the resolve phases AFTER every creature has acted, so the snapshot's sortedness
+  // still describes these arrays here.
+  const p = findById(world.plants, foodId, snap.plantsSorted);
+  if (p !== undefined) {
     if (dist(c.x, c.y, p.x, p.y) > r) return;
     const toughness = expressTrait(p.genome.toughness);
     const released = toQuantum(p.energy * (1 - toughness));
@@ -834,9 +883,8 @@ function tryEat(world: World, c: Creature, foodId: number, t: Config["tunables"]
     return;
   }
   // Corpse?
-  for (let i = 0; i < world.corpses.length; i++) {
-    const corpse = world.corpses[i] as Corpse;
-    if (corpse.id !== foodId) continue;
+  const corpse = findById(world.corpses, foodId, snap.corpsesSorted);
+  if (corpse !== undefined) {
     if (dist(c.x, c.y, corpse.x, corpse.y) > r) return;
     // Capture the diet-scaled fraction; the uncaptured remainder stays in the
     // corpse compartment (conservative — it decays to fertility over later ticks).
@@ -1219,12 +1267,14 @@ function resolveFields(world: World, reservoir: Compartment): void {
   // solar → light influx (daytime only), distributed uniformly over cells.
   const dayPhase = (world.tick % t.TICKS_PER_DAY) / t.TICKS_PER_DAY;
   const isDay = dayPhase < 0.5;
+  const lightCell = new CellCursor(world.fields.light);
   if (isDay) {
     const budget = Math.min(world.solarReservoir, cells * 4);
     const perCell = Math.floor(budget / cells);
     if (perCell > 0) {
       for (let i = 0; i < cells; i++) {
-        transfer(reservoir, cellCompartment(world.fields.light, i), perCell);
+        lightCell.index = i;
+        transfer(reservoir, lightCell, perCell);
       }
     }
   }
@@ -1234,7 +1284,8 @@ function resolveFields(world: World, reservoir: Compartment): void {
     const cell = world.fields.light[i] as number;
     if (cell > 0) {
       const decayed = Math.min(cell, Math.max(1, Math.floor(cell * t.LIGHT_DECAY)));
-      transfer(cellCompartment(world.fields.light, i), reservoir, decayed);
+      lightCell.index = i;
+      transfer(lightCell, reservoir, decayed);
     }
   }
 
