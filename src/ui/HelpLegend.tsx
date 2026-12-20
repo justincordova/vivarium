@@ -7,7 +7,7 @@
  * Chrome only: pure presentation, reads/writes no sim state.
  */
 
-import { useState } from "react";
+import { SHORTCUT_HELP } from "./shortcuts";
 
 /** One legend row: a small swatch/marker + what that visual encodes. */
 function LegendRow({
@@ -30,9 +30,13 @@ function LegendRow({
   );
 }
 
-export function HelpLegend(): React.ReactElement {
-  const [open, setOpen] = useState(false);
-
+export function HelpLegend({
+  open,
+  setOpen,
+}: {
+  open: boolean;
+  setOpen: (update: (open: boolean) => boolean) => void;
+}): React.ReactElement {
   return (
     <>
       <button
@@ -52,7 +56,7 @@ export function HelpLegend(): React.ReactElement {
             <span className="display text-sm text-[var(--fg)]">What you're seeing</span>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => setOpen(() => false)}
               className="text-[var(--fg-mute)] hover:text-[var(--fg)]"
               aria-label="close"
             >
@@ -177,6 +181,20 @@ export function HelpLegend(): React.ReactElement {
                 <span className="text-[var(--fg)]">Tools</span> (top) — spawn, delete, or move water
               </li>
             </ul>
+          </div>
+
+          <div className="mt-3 border-t border-[rgb(var(--panel-border)/0.12)] pt-2">
+            <div className="mb-1 text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
+              keyboard
+            </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
+              {SHORTCUT_HELP.map((row) => (
+                <div key={row.keys} className="contents">
+                  <dt className="tabular whitespace-nowrap text-[var(--fg)]">{row.keys}</dt>
+                  <dd className="text-[var(--fg-dim)]">{row.does}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </div>
       )}

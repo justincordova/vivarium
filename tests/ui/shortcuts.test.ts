@@ -1,0 +1,51 @@
+/**
+ * shortcuts.test.ts — the keyboard map (src/ui/shortcuts.ts). Pure resolver, Node env.
+ */
+
+import { resolveShortcut, SHORTCUT_HELP } from "@ui/shortcuts";
+import { describe, expect, it } from "vitest";
+
+describe("resolveShortcut", () => {
+  it("maps the transport keys", () => {
+    expect(resolveShortcut({ key: " " })).toEqual({ kind: "toggle" });
+    expect(resolveShortcut({ key: "ArrowRight" })).toEqual({ kind: "step", ticks: 1 });
+    expect(resolveShortcut({ key: "ArrowRight", shiftKey: true })).toEqual({
+      kind: "step",
+      ticks: 100,
+    });
+  });
+
+  it("maps 1-4 onto the four speeds", () => {
+    expect(["1", "2", "3", "4"].map((key) => resolveShortcut({ key }))).toEqual([
+      { kind: "speed", speed: 1 },
+      { kind: "speed", speed: 2 },
+      { kind: "speed", speed: 4 },
+      { kind: "speed", speed: 8 },
+    ]);
+  });
+
+  it("maps tool keys case-insensitively", () => {
+    expect(resolveShortcut({ key: "s" })).toEqual({ kind: "tool", tool: "spawn" });
+    expect(resolveShortcut({ key: "X" })).toEqual({ kind: "tool", tool: "delete" });
+    expect(resolveShortcut({ key: "[" })).toEqual({ kind: "tool", tool: "paintWaterDown" });
+    expect(resolveShortcut({ key: "]" })).toEqual({ kind: "tool", tool: "paintWaterUp" });
+  });
+
+  it("leaves browser and OS chords alone", () => {
+    expect(resolveShortcut({ key: "r", metaKey: true })).toBeNull();
+    expect(resolveShortcut({ key: "s", ctrlKey: true })).toBeNull();
+    expect(resolveShortcut({ key: " ", altKey: true })).toBeNull();
+  });
+
+  it("ignores unbound keys", () => {
+    expect(resolveShortcut({ key: "q" })).toBeNull();
+    expect(resolveShortcut({ key: "Enter" })).toBeNull();
+  });
+
+  it("documents every binding it resolves", () => {
+    const text = SHORTCUT_HELP.map((r) => r.keys).join(" ");
+    for (const k of ["space", "→", "1", "4", "i", "s", "x", "[", "]", "esc", "g", "?"]) {
+      expect(text).toContain(k);
+    }
+  });
+});

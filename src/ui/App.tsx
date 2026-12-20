@@ -13,6 +13,7 @@ import { HelpLegend } from "./HelpLegend";
 import { Inspector } from "./Inspector";
 import { Landing } from "./Landing";
 import { SimCanvas } from "./SimCanvas";
+import { useShortcuts } from "./shortcuts";
 import { Timeline } from "./Timeline";
 import { Toolbar } from "./Toolbar";
 
@@ -402,6 +403,9 @@ export function App(): React.ReactElement {
   }, []);
 
   const live = phase === "live";
+  const workerCrashed = useSimStore((s) => s.workerCrashed);
+  const [helpOpen, setHelpOpen] = useState(false);
+  useShortcuts(live && !workerCrashed, setHelpOpen);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
@@ -444,7 +448,7 @@ export function App(): React.ReactElement {
               </Suspense>
             )}
           </div>
-          <HelpLegend />
+          <HelpLegend open={helpOpen} setOpen={setHelpOpen} />
 
           <Timeline />
           <ExtinctionOverlay />
