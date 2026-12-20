@@ -943,9 +943,6 @@ function tryAttack(
       // tolerated-older-form contract as the nest event (`eventLog` is serialized).
       pushEvent(world, `kill:${target.id}:${Math.round(target.x)}:${Math.round(target.y)}`);
     }
-    // Scavenge-to-gain: commit to the target so next tick seeks the corpse.
-    attacker.ruleState.targetId = target.id;
-    attacker.ruleState.targetKind = "corpse";
   } else {
     // Defender wins: counter-damage scaled by toxicity/armor.
     const counter = toQuantum(
@@ -1039,7 +1036,7 @@ function tryMate(
     vy: 0,
     energy: 0,
     hydration: 0,
-    health: maxHealth(a, t),
+    health: 0,
     age: 0,
     genome: childGenome,
     hidden: new Float32Array(world.config.hidden),
@@ -1054,6 +1051,9 @@ function tryMate(
     // fixed length.
     actionWindow: new Float32Array(Action.Nest + 1),
   };
+  // Born at full health for its OWN body — not the parent's, which a small child of a
+  // large, armored parent would otherwise start above its own ceiling.
+  child.health = maxHealth(child, t);
   // Energy transferred from BOTH parents; water likewise (mirror). Never minted.
   transfer(fieldCompartment(a, "energy"), fieldCompartment(child, "energy"), invA);
   transfer(fieldCompartment(b, "energy"), fieldCompartment(child, "energy"), invB);
