@@ -19,10 +19,13 @@ export function Landing(): React.ReactElement | null {
   const phase = useSimStore((s) => s.phase);
   const hasSave = useSimStore((s) => s.hasSave);
   const saveIsStale = useSimStore((s) => s.saveIsStale);
+  const saveProbed = useSimStore((s) => s.saveProbed);
   const sharedLink = useSimStore((s) => s.sharedLink);
   const bootWorld = useSimStore((s) => s.bootWorld);
   const [confirmNew, setConfirmNew] = useState(false);
   if (phase !== "landing") return null;
+  // Until the storage probe answers, a click could land on top of a save it hasn't seen.
+  const mayHaveSave = hasSave || !saveProbed;
 
   // A stale save is the one measured to stall, so "new world" leads there; otherwise the
   // visitor's own world does.
@@ -32,12 +35,12 @@ export function Landing(): React.ReactElement | null {
       key="new"
       type="button"
       onClick={() => {
-        if (hasSave && !confirmNew) setConfirmNew(true);
+        if (mayHaveSave && !confirmNew) setConfirmNew(true);
         else bootWorld("cold-open");
       }}
       className={`${resumeFirst || sharedLink !== null ? "btn-ghost py-3" : "btn-accent py-3.5"} min-w-[16rem] px-8 text-base tracking-wide`}
     >
-      {!hasSave ? "Enter" : confirmNew ? "Replace your saved world?" : "New world"}
+      {confirmNew && mayHaveSave ? "Replace your saved world?" : hasSave ? "New world" : "Enter"}
     </button>
   );
   const resume = hasSave && (

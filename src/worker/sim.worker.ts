@@ -224,7 +224,7 @@ function init(seed: number, config: Config): void {
   watchedId = null;
   stop();
   stopAutosave();
-  autosaver = new Autosaver(idbStore, null);
+  autosaver = newAutosaver(null);
   // The config arrived over postMessage (a structured clone the worker owns), and its
   // tunables may come from a hand-written share link — clamp before the sim reads them.
   sanitizeTunables(config.tunables);
@@ -288,7 +288,7 @@ function loadSave(blob: SaveBlob): void {
   // `rootPopSnapshots` entry / `lineageBoom` event) whenever blob.tick is a multiple of
   // HISTORY_SAMPLE_INTERVAL. The peer `boot` deserialize paths likewise omit it; only
   // `init`'s createWorld+recordHistory is a genuine first sample (tick 0).
-  autosaver = new Autosaver(idbStore, null);
+  autosaver = newAutosaver(null);
   announceWorld();
   emitFrame();
   emitStats();
@@ -387,7 +387,7 @@ async function boot(
       reason: "storage could not be read — autosave is off so the existing save is not overwritten",
     });
   } else {
-    autosaver = new Autosaver(idbStore, loadedMeta);
+    autosaver = newAutosaver(loadedMeta);
   }
 
   // Offline catch-up: replay ticks owed since the save, capped, with progress. Capture
@@ -452,7 +452,19 @@ async function boot(
 async function saveNow(): Promise<void> {
   if (world === null || autosaver === null) return;
   const saver = autosaver;
-  const result = await saver.save(world, Date.now());
+  reportSave(saver, await saver.save(world, Date.now()));
+}
+
+/** An autosaver whose coalesced trailing saves report like any other save. */
+function newAutosaver(meta: Meta | null): Autosaver {
+  const saver = new Autosaver(idbStore, meta);
+  saver.onTrailingResult = (result) => {
+    if (saver === autosaver) reportSave(saver, result);
+  };
+  return saver;
+}
+
+function reportSave(saver: Autosaver, result: "saved" | "skipped" | "failed"): void {
   if (result === "failed") {
     autosaveFailing = true;
     post({

@@ -153,8 +153,9 @@ describe("persistence — crash safety (write-older-then-flip)", () => {
     // Corrupt the newest slot (B).
     store.map.set(SLOT_B, { garbage: true } as unknown as SaveBlob);
     const loaded = mustLoad(await loadNewest(store));
-    // Falls back to A (older but valid).
+    // Falls back to A (older but valid), and catch-up must count time from A's save.
     expect(loaded.world.creatures.length).toBeGreaterThan(0);
+    expect(loaded.lastSavedRealTime).toBe(1000);
   });
 
   it("both slots corrupt → 'absent' (the bytes really are unusable), never throws", async () => {
@@ -280,6 +281,36 @@ describe("Autosaver — in-flight guard + non-throwing", () => {
     expect(saver.currentMeta()?.newest).toBe("b"); // rotated twice: a → b
   });
 
+  it("reports a failed trailing re-save to onTrailingResult instead of dropping it", async () => {
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let slotWrites = 0;
+    const store: KeyValStore = {
+      get: async () => undefined,
+      set: async (key: string): Promise<void> => {
+        if (key === META_KEY) return;
+        slotWrites++;
+        if (slotWrites === 1) await gate;
+        else throw new Error("quota exceeded");
+      },
+    };
+    const w = createWorld(4, makeConfig({}));
+    const saver = new Autosaver(store, null);
+    const results: string[] = [];
+    saver.onTrailingResult = (r) => results.push(r);
+
+    const first = saver.save(w, 1000);
+    await Promise.resolve();
+    expect(await saver.save(w, 2000)).toBe("skipped");
+    (release as unknown as () => void)();
+    expect(await first).toBe("saved");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(results).toEqual(["failed"]);
+    expect(saver.lastError).toBe("quota exceeded");
+  });
+
   it("a stopped autosaver performs no further writes (retired on world-swap)", async () => {
     const store = memStore();
     const w = createWorld(4, makeConfig({}));
@@ -376,14 +407,18 @@ describe("savedWorldStatus (landing 'your world is from an older version' notice
     expect(await savedWorldStatus(store, 400)).toEqual({ exists: true, stale: true });
   });
 
-  it("reports no save on an empty store, and never throws when the read fails", async () => {
+  it("reports no save on an empty store", async () => {
     expect(await savedWorldStatus(memStore(), 400)).toEqual({ exists: false, stale: false });
+  });
+
+  /** "Absent" would license a fresh world whose autosaves overwrite slots that may be intact. */
+  it("assumes a save exists (never throws) when the pointer read fails", async () => {
     const throwingStore: KeyValStore = {
       get: async () => {
         throw new Error("idb unavailable");
       },
       set: async () => {},
     };
-    expect(await savedWorldStatus(throwingStore, 400)).toEqual({ exists: false, stale: false });
+    expect(await savedWorldStatus(throwingStore, 400)).toEqual({ exists: true, stale: false });
   });
 });

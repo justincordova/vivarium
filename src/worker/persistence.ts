@@ -144,7 +144,10 @@ export async function loadNewest(store: KeyValStore = idbStore): Promise<LoadRes
       return {
         status: "loaded",
         world,
-        lastSavedRealTime: meta.lastSavedRealTime,
+        // The loaded blob's own stamp: on a fallback load `meta`'s time belongs to the
+        // newer, unreadable slot, and catch-up would owe one autosave interval too few.
+        lastSavedRealTime:
+          world.lastSavedRealTime > 0 ? world.lastSavedRealTime : meta.lastSavedRealTime,
         meta: { ...meta, newest: which },
       };
     }
@@ -181,6 +184,12 @@ export async function hasSavedWorld(store: KeyValStore = idbStore): Promise<bool
  * know is broken or silently destroying their save.
  *
  * Reads only the `meta` pointer — never a world slot (see `hasSavedWorld`).
+ *
+ * An unreadable pointer answers `exists: true`, for the same reason `loadNewest` reports
+ * "unreadable" rather than "absent": the landing would otherwise offer a one-click new
+ * world (or auto-open a shared link) whose autosaves rotate over slots that may be intact.
+ * Assuming a save keeps the replace-confirmation in front of the visitor; if they resume,
+ * `boot` sees the unreadable store itself and turns autosave off.
  */
 export async function savedWorldStatus(
   store: KeyValStore = idbStore,
@@ -193,7 +202,7 @@ export async function savedWorldStatus(
     // rebalance that introduced it.
     return { exists: true, stale: meta.worldWidth !== currentWorldWidth };
   } catch {
-    return { exists: false, stale: false };
+    return { exists: true, stale: false };
   }
 }
 
@@ -319,16 +328,19 @@ export class Autosaver {
     } finally {
       this.inFlight = false;
       // Flush exactly one coalesced trailing save (which may itself coalesce further
-      // arrivals), unless retired mid-flight. Fire-and-forget: the original caller already
-      // returned.
+      // arrivals), unless retired mid-flight. The original caller already returned, so the
+      // outcome goes to `onTrailingResult` — a failed last-chance save must still surface.
       const pending = this.pendingResave;
       if (pending !== null && !this.stopped) {
         this.pendingResave = null;
-        void this.save(pending.world, pending.now);
+        void this.save(pending.world, pending.now).then((r) => this.onTrailingResult?.(r));
       }
     }
   }
 
   /** Detail of the last failed save (e.g. a QuotaExceededError message), or null. */
   lastError: string | null = null;
+
+  /** Receives the result of each coalesced trailing save, which no caller awaits. */
+  onTrailingResult: ((result: "saved" | "skipped" | "failed") => void) | null = null;
 }

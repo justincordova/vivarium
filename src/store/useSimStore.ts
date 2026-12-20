@@ -245,6 +245,8 @@ interface SimState {
   worldEpoch: number;
   /** Whether a saved world exists (async-checked on mount) → gates the "Continue" button. */
   hasSave: boolean;
+  /** Whether that check has answered; until it does, the landing treats a save as possible. */
+  saveProbed: boolean;
   /**
    * Whether that save was built at a world size the current default no longer uses. World
    * size is per-world and is deliberately NOT migrated (resizing a live world would
@@ -386,6 +388,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   phase: "landing",
   worldEpoch: 0,
   hasSave: false,
+  saveProbed: false,
   saveIsStale: false,
   scienceMode: readSciencePref(),
   panelsOpen: panelsFitByDefault(),
@@ -815,15 +818,15 @@ export function startWorker(): Worker {
   useSimStore.setState({ sharedLink: shared });
   void savedWorldStatus()
     .then(({ exists, stale }) => {
-      useSimStore.setState({ hasSave: exists, saveIsStale: stale });
+      useSimStore.setState({ hasSave: exists, saveProbed: true, saveIsStale: stale });
       // Only from the landing: the visitor may already have chosen a world while the
       // storage probe was in flight.
       const s = useSimStore.getState();
       if (shared !== null && !exists && s.phase === "landing") s.bootWorld("shared");
     })
     .catch(() => {
-      // Could not tell whether a save exists: let the visitor choose rather than risk it.
-      useSimStore.setState({ hasSave: false, saveIsStale: false });
+      // Could not tell whether a save exists: assume one, so nothing replaces it unasked.
+      useSimStore.setState({ hasSave: true, saveProbed: true, saveIsStale: false });
     });
 
   // `visibilitychange` is a document (main-thread) event the worker cannot observe;
