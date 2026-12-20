@@ -290,6 +290,38 @@ describe("Autosaver — in-flight guard + non-throwing", () => {
     expect(await saver.save(w, 2000)).toBe("skipped"); // retired → no write
     expect(store.map.size).toBe(writesBefore);
   });
+
+  it("an autosaver stopped mid-write never flips meta over the new world's save", async () => {
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let held = false;
+    const map = new Map<string, unknown>();
+    const store: KeyValStore = {
+      get: async <T>(key: string): Promise<T | undefined> => map.get(key) as T | undefined,
+      set: async (key: string, value: unknown): Promise<void> => {
+        if (!held && key !== META_KEY) {
+          held = true;
+          map.set(key, value);
+          await gate;
+          return;
+        }
+        map.set(key, value);
+      },
+    };
+    const oldSaver = new Autosaver(store, { newest: "a", lastSavedRealTime: 0, savedTick: 0 });
+    const pending = oldSaver.save(createWorld(4, makeConfig({})), 1000); // writes slot B, held
+    await Promise.resolve();
+
+    oldSaver.stop(); // world swap
+    const fresh = new Autosaver(store, null);
+    expect(await fresh.save(createWorld(5, makeConfig({})), 2000)).toBe("saved"); // A + meta a
+
+    (release as unknown as () => void)();
+    expect(await pending).toBe("skipped");
+    expect((map.get(META_KEY) as Meta).newest).toBe("a");
+  });
 });
 
 describe("hasSavedWorld (landing 'Continue' gate)", () => {

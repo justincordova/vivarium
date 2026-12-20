@@ -201,15 +201,30 @@ export async function savedWorldStatus(
  * Autosave `world` crash-safely: write the OLDER slot, then flip `meta`. Stamps
  * `world.lastSavedRealTime` with `now` (the worker's wall-clock) — this is the one
  * place that value is written, and it never enters `tick()`. Returns the new `Meta`
- * (the caller caches it so it need not re-read `meta` every save). Pure w.r.t. the
- * store: all effects go through `store.set`.
+ * (the caller caches it so it need not re-read `meta` every save), or null when
+ * `stillCurrent` turned false during the slot write and `meta` was left alone. Pure
+ * w.r.t. the store: all effects go through `store.set`.
  */
 export async function autosave(
   store: KeyValStore,
   world: World,
   prevMeta: Meta | null,
   now: number,
-): Promise<Meta> {
+): Promise<Meta>;
+export async function autosave(
+  store: KeyValStore,
+  world: World,
+  prevMeta: Meta | null,
+  now: number,
+  stillCurrent: () => boolean,
+): Promise<Meta | null>;
+export async function autosave(
+  store: KeyValStore,
+  world: World,
+  prevMeta: Meta | null,
+  now: number,
+  stillCurrent: () => boolean = () => true,
+): Promise<Meta | null> {
   // First save (no prior meta) writes slot A; otherwise write whichever is older.
   const older: "a" | "b" = prevMeta === null ? "a" : prevMeta.newest === "a" ? "b" : "a";
   world.lastSavedRealTime = now;
@@ -220,6 +235,11 @@ export async function autosave(
   const blob = serialize(world);
   const savedTick = world.tick;
   await store.set(slotKey(older), blob);
+  // A world swap during the slot write has installed a fresh rotation; flipping `meta`
+  // now would point it back at this abandoned world. The slot write itself is harmless —
+  // the store applies writes in the order they were issued, so it landed before any of
+  // the new rotation's writes.
+  if (!stillCurrent()) return null;
   const meta: Meta = {
     newest: older,
     lastSavedRealTime: now,
@@ -288,7 +308,9 @@ export class Autosaver {
     }
     this.inFlight = true;
     try {
-      this.meta = await autosave(this.store, world, this.meta, now);
+      const meta = await autosave(this.store, world, this.meta, now, () => !this.stopped);
+      if (meta === null) return "skipped";
+      this.meta = meta;
       this.lastError = null;
       return "saved";
     } catch (e) {
