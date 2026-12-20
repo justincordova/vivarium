@@ -13,7 +13,7 @@
 import * as C from "@sim/constants";
 import { recordHistory } from "@sim/history";
 import { deserialize, type SaveBlob, serialize } from "@sim/serialize";
-import { tick } from "@sim/tick";
+import { maxEnergy, maxHealth, maxHydration, tick } from "@sim/tick";
 import { sanitizeTunables } from "@sim/tunables";
 import type { Config, LineageEvent, World } from "@sim/types";
 import { createWorld } from "@sim/world";
@@ -103,7 +103,12 @@ function postWatched(): void {
   const id = watchedId;
   const c = world.creatures.find((cr) => cr.id === id);
   if (c !== undefined) {
-    post({ t: "creature", data: c });
+    const t = world.config.tunables;
+    post({
+      t: "creature",
+      data: c,
+      caps: { energy: maxEnergy(c, t), hydration: maxHydration(c, t), health: maxHealth(c, t) },
+    });
   } else {
     watchedId = null;
     post({ t: "creatureGone", id, tick: world.tick });

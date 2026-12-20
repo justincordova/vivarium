@@ -17,6 +17,13 @@ import type { SaveBlob } from "@sim/serialize";
 import type { Config, Creature, WorldOrigin } from "@sim/types";
 import type { LabSample, LabSpec, LabVerdict } from "./lab";
 
+/** A creature's maximum energy, hydration and health — they scale with its genes. */
+export interface VitalCaps {
+  energy: number;
+  hydration: number;
+  health: number;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Lean render frame (struct-of-arrays)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -205,8 +212,8 @@ export interface StatsPayload {
  * newcomer should be told about.
  *
  * Lineages are identified to the player by **hue**, never by root id: the renderer
- * already tints creatures and nests by lineage hue, so "the amber lineage" is both
- * plain language and a thing the player can go find on screen. `lineage` is retained
+ * tints nests by lineage hue and the feed can spotlight a lineage's members, so "the
+ * amber lineage" is both plain language and a thing the player can find. `lineage` is retained
  * for keying and for science mode, which still shows raw ids.
  *
  * Tick-stamped, never wall-clock — `realTime` is not sim state, and a wall-clock
@@ -331,7 +338,8 @@ export type Command =
 export type Event =
   | { t: "frame"; frame: RenderFrame }
   | { t: "stats"; stats: StatsPayload }
-  | { t: "creature"; data: Creature } // the watched creature, refreshed while it lives
+  // The watched creature, refreshed while it lives, with its size-dependent capacities.
+  | { t: "creature"; data: Creature; caps: VitalCaps }
   /** The watched creature is no longer in the world (it died or was removed). */
   | { t: "creatureGone"; id: number; tick: number }
   | { t: "snapshot"; world: SaveBlob } // reply to `snapshot`

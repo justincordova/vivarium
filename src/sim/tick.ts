@@ -49,13 +49,13 @@ import {
 
 // ── Expressed-trait helpers ──────────────────────────────────────────────────
 
-function maxEnergy(c: Creature, t: Config["tunables"]): number {
+export function maxEnergy(c: Creature, t: Config["tunables"]): number {
   return t.MAX_ENERGY_BASE + t.MAX_ENERGY_PER_SIZE * expressTrait(c.genome.size);
 }
-function maxHydration(c: Creature, t: Config["tunables"]): number {
+export function maxHydration(c: Creature, t: Config["tunables"]): number {
   return t.MAX_HYDRATION_BASE + t.MAX_HYDRATION_PER_SIZE * expressTrait(c.genome.size);
 }
-function maxHealth(c: Creature, t: Config["tunables"]): number {
+export function maxHealth(c: Creature, t: Config["tunables"]): number {
   return (
     t.MAX_HEALTH_BASE +
     t.MAX_HEALTH_PER_SIZE * expressTrait(c.genome.size) +

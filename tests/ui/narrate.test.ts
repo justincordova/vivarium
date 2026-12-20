@@ -11,7 +11,7 @@
 
 import { makeConfig } from "@sim/config";
 import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
-import { tick } from "@sim/tick";
+import { maxEnergy, maxHealth, maxHydration, tick } from "@sim/tick";
 import type { Creature } from "@sim/types";
 import { createWorld } from "@sim/world";
 import { describeBehavior, describeCondition, describeKind, hueName, narrate } from "@ui/narrate";
@@ -143,18 +143,32 @@ describe("describeKind", () => {
 });
 
 describe("describeCondition", () => {
+  const caps = { energy: 1000, hydration: 500, health: 100 };
+
   it("leads with the most urgent problem", () => {
     const c = aCreature();
     c.health = 10;
     c.hydration = 10;
     c.energy = 10;
-    expect(describeCondition(c)).toBe("Badly wounded.");
+    expect(describeCondition(c, caps)).toBe("Badly wounded.");
     c.health = 100;
-    expect(describeCondition(c)).toBe("Parched — it needs water.");
+    expect(describeCondition(c, caps)).toBe("Parched — it needs water.");
     c.hydration = 500;
-    expect(describeCondition(c)).toBe("Starving.");
+    expect(describeCondition(c, caps)).toBe("Starving.");
     c.energy = 900;
-    expect(describeCondition(c)).toBe("Well fed and thriving.");
+    expect(describeCondition(c, caps)).toBe("Well fed and thriving.");
+    c.energy = 500;
+    expect(describeCondition(c, caps)).toBe("Getting by.");
+  });
+
+  it("judges a small creature against its own small capacities", () => {
+    const c = aCreature();
+    c.health = 24;
+    c.hydration = 50;
+    c.energy = 180;
+    expect(describeCondition(c, { energy: 200, hydration: 55, health: 24 })).toBe(
+      "Well fed and thriving.",
+    );
   });
 });
 
@@ -191,7 +205,13 @@ describe("describeBehavior", () => {
     for (const c of world.creatures) {
       expect(describeBehavior(c).endsWith(".")).toBe(true);
       expect(describeKind(c).endsWith(".")).toBe(true);
-      expect(describeCondition(c).endsWith(".")).toBe(true);
+      const t = world.config.tunables;
+      const own = {
+        energy: maxEnergy(c, t),
+        hydration: maxHydration(c, t),
+        health: maxHealth(c, t),
+      };
+      expect(describeCondition(c, own).endsWith(".")).toBe(true);
     }
   });
 });

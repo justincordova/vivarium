@@ -10,17 +10,19 @@
  * Two rules bind everything here:
  *
  *  1. **Lineages are named by hue, never by id.** "Lineage #47" is a database key the
- *     player cannot act on. The renderer already tints creatures and nests by lineage
- *     hue, so "the amber bloodline" both reads as English *and* tells you where to look.
+ *     player cannot act on. The renderer tints a bloodline's nests by its lineage hue
+ *     (creatures wear their own drifting colour gene), and clicking the entry spotlights
+ *     its members, so "the amber bloodline" both reads as English *and* can be found.
  *     Raw ids remain in science mode, where they are the right answer.
  *  2. **Never claim a fact the sim does not track.** The design sketch imagined "3
  *     offspring"; nothing counts offspring, so the card does not say it. Everything
  *     below is derived from the genome, the vitals, or the action histogram.
  */
 
+import { CRITICAL_FRAC, HUNGRY_FRAC, THIRSTY_FRAC } from "@sim/constants";
 import { TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import type { Creature } from "@sim/types";
-import type { WorldEvent } from "@worker/protocol";
+import type { VitalCaps, WorldEvent } from "@worker/protocol";
 
 // ── World events ─────────────────────────────────────────────────────────────
 
@@ -55,7 +57,7 @@ export function narrate(e: WorldEvent): string {
         return `${who} died out.`;
       case "boom":
         // The factor is the interesting part: "thriving" alone doesn't convey scale.
-        return `${who} is thriving — ${e.factor.toFixed(1)}× in a few generations.`;
+        return `${who} is thriving — ${e.factor.toFixed(1)}× in a short while.`;
       case "dominant":
         return `${who} now outnumbers every other.`;
       case "home":
@@ -123,14 +125,24 @@ export function describeKind(c: Creature): string {
 /**
  * How it's faring right now. Ordered worst-first and returns a single clause, because a
  * creature that is both starving and wounded is, to the player, simply dying.
+ *
+ * Judged against the creature's own capacities, which scale with size and armor (max
+ * hydration spans ~10×), using the thresholds its brain acts on: below THIRSTY_FRAC it
+ * seeks water, below CRITICAL_FRAC of energy it is in trouble. Fixed numbers called
+ * every small creature parched and no creature under size 13 well fed.
  */
-export function describeCondition(c: Creature): string {
-  if (c.health < 30) return "Badly wounded.";
-  if (c.hydration < 60) return "Parched — it needs water.";
-  if (c.energy < 120) return "Starving.";
-  if (c.energy > 700) return "Well fed and thriving.";
+export function describeCondition(c: Creature, caps: VitalCaps): string {
+  const frac = (v: number, max: number): number => (max > 0 ? v / max : 0);
+  if (frac(c.health, caps.health) < WOUNDED_FRAC) return "Badly wounded.";
+  if (frac(c.hydration, caps.hydration) < THIRSTY_FRAC) return "Parched — it needs water.";
+  const energy = frac(c.energy, caps.energy);
+  if (energy < CRITICAL_FRAC) return "Starving.";
+  if (energy >= HUNGRY_FRAC) return "Well fed and thriving.";
   return "Getting by.";
 }
+
+/** Below this share of its max health a creature reads as badly wounded. */
+const WOUNDED_FRAC = 0.3;
 
 /**
  * What it actually *does*, read from `actionWindow` — the trailing histogram of fired

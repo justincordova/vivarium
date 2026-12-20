@@ -34,6 +34,11 @@ const ACCENT_2 = "#a7e86a"; // secondary series (lime)
 
 const TRAIT_OPTIONS = ["size", "diet", "aggression", "speed", "armor", "toxicity"] as const;
 
+/** Plain words for each end of a trait axis; "less diet" names nothing. */
+function axisEnds(gene: string): [string, string] {
+  return gene === "diet" ? ["plant-eaters", "meat-eaters"] : [`less ${gene}`, `more ${gene}`];
+}
+
 function LegendKey({ color, label }: { color: string; label: string }): React.ReactElement {
   return (
     <span className="flex items-center gap-1">
@@ -154,8 +159,8 @@ function TraitChart(): React.ReactElement {
         </BarChart>
       </ResponsiveContainer>
       <div className="mt-0.5 flex justify-between px-1 text-[9px] uppercase tracking-wider text-[var(--fg-mute)]">
-        <span>less {gene}</span>
-        <span>more {gene}</span>
+        <span>{axisEnds(gene)[0]}</span>
+        <span>{axisEnds(gene)[1]}</span>
       </div>
     </div>
   );

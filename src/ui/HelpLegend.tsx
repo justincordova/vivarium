@@ -80,7 +80,7 @@ export function HelpLegend({
                 />
               }
               label="Color (hue)"
-              meaning="Lineage — same color, same family line."
+              meaning="An inherited colour gene — relatives look alike, and it drifts over generations."
             />
             <LegendRow
               marker={<span className="h-3.5 w-4 rounded-full bg-[var(--accent)]" />}
@@ -155,9 +155,10 @@ export function HelpLegend({
             </div>
             <p className="text-[11px] leading-relaxed text-[var(--fg-dim)]">
               The panel on the right records the turning points — a bloodline booming, dying out, or
-              founding a home. Bloodlines are named by their colour, so you can look for them on the
-              map. Turn on <span className="text-[var(--fg)]">science mode</span> in the controls
-              for the charts, diversity readouts and raw lineage ids.
+              founding a home. Each bloodline has a colour of its own, shared by its nests; click an
+              entry to light up its living members on the map. Turn on{" "}
+              <span className="text-[var(--fg)]">science mode</span> in the controls for the charts,
+              diversity readouts and raw lineage ids.
             </p>
           </div>
 

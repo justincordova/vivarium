@@ -141,6 +141,7 @@ function GeneRow({
 
 export function Inspector(): React.ReactElement | null {
   const inspected = useSimStore((s) => s.inspected);
+  const caps = useSimStore((s) => s.inspectedCaps);
   const goneAt = useSimStore((s) => s.inspectedGoneAt);
   const terrarium = useSimStore((s) => s.terrarium);
   const influence = useSimStore((s) => s.stats?.influence ?? 0);
@@ -186,7 +187,7 @@ export function Inspector(): React.ReactElement | null {
       <div className={`mb-2.5 space-y-0.5 ${gone ? "opacity-60" : ""}`}>
         <p className="text-[13px] leading-snug text-[var(--fg)]">{describeKind(inspected)}</p>
         <p className="text-[11px] leading-snug text-[var(--fg-dim)]">
-          {describeCondition(inspected)}
+          {caps !== null && describeCondition(inspected, caps)}
         </p>
         <p className="text-[11px] leading-snug text-[var(--fg-dim)]">
           {describeBehavior(inspected)}
@@ -206,9 +207,9 @@ export function Inspector(): React.ReactElement | null {
       {scienceMode && (
         <div className="mb-2 grid grid-cols-2 gap-x-4 gap-y-0.5">
           <Vital label="age" value={num(inspected.age, 0)} />
-          <Vital label="energy" value={num(inspected.energy, 0)} />
-          <Vital label="hydration" value={num(inspected.hydration, 0)} />
-          <Vital label="health" value={num(inspected.health, 0)} />
+          <Vital label="energy" value={ofCap(inspected.energy, caps?.energy)} />
+          <Vital label="hydration" value={ofCap(inspected.hydration, caps?.hydration)} />
+          <Vital label="health" value={ofCap(inspected.health, caps?.health)} />
           <Vital
             label="parent"
             value={inspected.parentId === null ? "founder" : `#${inspected.parentId}`}
@@ -294,6 +295,11 @@ export function Inspector(): React.ReactElement | null {
       </div>
     </div>
   );
+}
+
+/** "119 / 200" — a vital against its own capacity, which scales with the genes. */
+function ofCap(value: number, cap: number | undefined): string {
+  return cap === undefined ? num(value, 0) : `${num(value, 0)} / ${num(cap, 0)}`;
 }
 
 function Vital({ label, value }: { label: string; value: string }): React.ReactElement {

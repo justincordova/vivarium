@@ -23,6 +23,7 @@ import type {
   RenderFrame,
   SpawnSpec,
   StatsPayload,
+  VitalCaps,
   WorldEvent,
 } from "@worker/protocol";
 import { create } from "zustand";
@@ -170,6 +171,8 @@ interface SimState {
   topLineages: number[];
   /** The watched creature as the worker last reported it, or null. */
   inspected: Creature | null;
+  /** The watched creature's capacities, reported alongside it (null when none). */
+  inspectedCaps: VitalCaps | null;
   /**
    * Set when the watched creature left the world (died or was removed): the tick it was
    * last missed at. The card stays up as an epilogue, with its last known state.
@@ -369,6 +372,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   lineageHistory: [],
   topLineages: [],
   inspected: null,
+  inspectedCaps: null,
   inspectedGoneAt: null,
   ready: false,
   params: {},
@@ -690,7 +694,11 @@ export function startWorker(): Worker {
       }
       case "creature":
         if (msg.data.id === dismissedId) break;
-        useSimStore.setState({ inspected: msg.data, inspectedGoneAt: null });
+        useSimStore.setState({
+          inspected: msg.data,
+          inspectedCaps: msg.caps,
+          inspectedGoneAt: null,
+        });
         break;
       case "located":
         useSimStore.setState(
