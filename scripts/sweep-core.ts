@@ -19,6 +19,7 @@
 
 import type { ConfigOverrides } from "../src/sim/config";
 import { makeConfig } from "../src/sim/config";
+import { HISTORY_SAMPLE_INTERVAL } from "../src/sim/constants";
 import { countExtinctionEvents, recentPopulationSeries, recordHistory } from "../src/sim/history";
 import { mulberry32 } from "../src/sim/rng";
 import { rankScore } from "../src/sim/score";
@@ -111,7 +112,16 @@ export function runConfig(seed: number, overrides: ConfigOverrides, ticks: numbe
     recordHistory(world);
     // Early-out on extinction: a dead world's metrics won't change, and continuing
     // wastes the sweep's time budget. The final health still reflects the collapse.
-    if (world.creatures.length === 0) break;
+    // The `extinct` event is only recorded on the history cadence, so run the (now
+    // cheap, empty) world up to the next sample before stopping, or it would be lost.
+    if (world.creatures.length === 0) {
+      while (world.tick % HISTORY_SAMPLE_INTERVAL !== 0 && i + 1 < ticks) {
+        tick(world);
+        recordHistory(world);
+        i++;
+      }
+      break;
+    }
   }
   const history: HealthHistory = {
     populationSeries: recentPopulationSeries(world),
