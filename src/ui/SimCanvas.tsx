@@ -24,6 +24,7 @@ import {
 import { draw } from "@render/canvas";
 import { appearance } from "@render/palette";
 import { latestFrame, useSimStore } from "@store/useSimStore";
+import type { RenderFrame } from "@worker/protocol";
 import { useEffect, useRef, useState } from "react";
 
 /** Pixels the pointer must move before a press counts as a drag (not a click). A little
@@ -33,9 +34,10 @@ const DRAG_THRESHOLD = 8;
 /** How far the drawn organism reaches past its body radius (legs/glow) — matches the
  * renderer's own cull factor in `render/canvas.ts`, so clicks agree with what is drawn. */
 const DRAWN_EXTENT = 2.8;
-/** A press shorter than this (ms) always counts as a click, even if it wandered a bit —
- * so a quick tap is never swallowed as a pan. */
+/** A press shorter than this (ms) is a tap, allowed to wander up to `TAP_SLOP` pixels and
+ * still count as a click — so a quick tap is never swallowed as a pan. */
 const TAP_MS = 250;
+const TAP_SLOP = 20;
 /** Water quanta moved per drought/flood click. */
 const WATER_BRUSH_DELTA = 400;
 const WATER_BRUSH_RADIUS = 2;
@@ -65,7 +67,16 @@ export function SimCanvas(): React.ReactElement {
     const ctx = canvas.getContext("2d");
     if (ctx === null) return;
 
+    // What the canvas currently shows, so the loop can skip identical redraws.
+    const drawn: { frame: RenderFrame | null; cam: Camera | null; selected: number | null } = {
+      frame: null,
+      cam: null,
+      selected: null,
+    };
+
     const fitCanvas = (): void => {
+      // Resizing the backing store clears it — force the next loop to repaint.
+      drawn.frame = null;
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
       canvas.width = Math.floor(rect.width * dpr);
@@ -87,6 +98,9 @@ export function SimCanvas(): React.ReactElement {
     fitCanvas();
     const ro = new ResizeObserver(fitCanvas);
     ro.observe(canvas);
+    // A devicePixelRatio change (dragging the window to another display) leaves the
+    // element's CSS size alone, so the observer misses it; the window resize does not.
+    window.addEventListener("resize", fitCanvas);
 
     let raf = 0;
     const loop = (): void => {
@@ -130,23 +144,51 @@ export function SimCanvas(): React.ReactElement {
             useSimStore.getState().setFollow(null);
           }
         }
-        // Read the selection non-reactively (this is a rAF loop, not a render pass):
-        // the follow lock wins, otherwise whatever the inspector has open.
+        // Read the selection non-reactively (this is a rAF loop, not a render pass): the
+        // creature the inspector has open, else the one the camera is locked to.
         const s = useSimStore.getState();
-        draw(frame, ctx, cam, s.followId ?? s.inspected?.id ?? null);
+        const selected =
+          s.inspected !== null && s.inspectedGoneAt === null ? s.inspected.id : s.followId;
+        // A frame repaints the whole viewport, so an unchanged frame, camera and selection
+        // would draw identical pixels — skip it (a paused world then costs nothing).
+        if (frame !== drawn.frame || cam !== drawn.cam || selected !== drawn.selected) {
+          draw(frame, ctx, cam, selected);
+          drawn.frame = frame;
+          drawn.cam = cam;
+          drawn.selected = selected;
+        }
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
 
+    // Wheel zoom is registered natively because React's wheel listener is passive, and
+    // only a non-passive listener can stop a trackpad pinch (ctrl+wheel) from zooming the
+    // whole page instead of the world.
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      const cam = camRef.current;
+      if (cam === null) return;
+      const rect = canvas.getBoundingClientRect();
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+      camRef.current = zoomAt(cam, factor, e.clientX - rect.left, e.clientY - rect.top);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      window.removeEventListener("resize", fitCanvas);
+      canvas.removeEventListener("wheel", onWheel);
     };
   }, []);
 
   // ── Pointer interaction ────────────────────────────────────────────────────────
-  const drag = useRef<{ x: number; y: number; moved: number; t: number } | null>(null);
+  // Every pointer currently down, by id: one pans, two pinch-zoom about their midpoint.
+  const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
+  // The gesture that may still end as a click: only a single pointer that never became a
+  // pinch. `moved` is the total screen distance travelled.
+  const press = useRef<{ moved: number; t: number; click: boolean } | null>(null);
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
     try {
@@ -154,21 +196,57 @@ export function SimCanvas(): React.ReactElement {
     } catch {
       // setPointerCapture can throw for synthetic events; harmless.
     }
-    drag.current = { x: e.clientX, y: e.clientY, moved: 0, t: performance.now() };
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 1) {
+      press.current = { moved: 0, t: performance.now(), click: true };
+    } else if (press.current !== null) {
+      press.current.click = false;
+    }
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>): void => {
-    const d = drag.current;
+    const prev = pointers.current.get(e.pointerId);
     const cam = camRef.current;
-    if (d === null || cam === null) return;
-    const dx = e.clientX - d.x;
-    const dy = e.clientY - d.y;
-    d.moved += Math.abs(dx) + Math.abs(dy);
-    // Dragging pans and breaks any follow-lock (free camera).
-    if (useSimStore.getState().followId !== null) useSimStore.getState().setFollow(null);
+    if (prev === undefined || cam === null) return;
+    const next = { x: e.clientX, y: e.clientY };
+    if (pointers.current.size >= 2) {
+      const other = [...pointers.current].find(([id]) => id !== e.pointerId)?.[1];
+      pointers.current.set(e.pointerId, next);
+      if (other === undefined) return;
+      const before = Math.hypot(prev.x - other.x, prev.y - other.y);
+      const after = Math.hypot(next.x - other.x, next.y - other.y);
+      const rect = e.currentTarget.getBoundingClientRect();
+      // Pan by the midpoint's motion, then zoom about the new midpoint.
+      const moved = pan(cam, (next.x - prev.x) / 2, (next.y - prev.y) / 2);
+      camRef.current =
+        before > 0
+          ? zoomAt(
+              moved,
+              after / before,
+              (next.x + other.x) / 2 - rect.left,
+              (next.y + other.y) / 2 - rect.top,
+            )
+          : moved;
+      breakFollow();
+      return;
+    }
+    pointers.current.set(e.pointerId, next);
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const p = press.current;
+    if (p !== null) p.moved += Math.abs(dx) + Math.abs(dy);
     camRef.current = pan(cam, dx, dy);
-    d.x = e.clientX;
-    d.y = e.clientY;
+    // Only a deliberate drag frees a follow-locked camera; the jitter of a click doesn't.
+    if (p === null || p.moved >= DRAG_THRESHOLD) breakFollow();
+  };
+
+  const breakFollow = (): void => {
+    if (useSimStore.getState().followId !== null) useSimStore.getState().setFollow(null);
+  };
+
+  const onPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>): void => {
+    pointers.current.delete(e.pointerId);
+    press.current = null;
   };
 
   /**
@@ -204,15 +282,17 @@ export function SimCanvas(): React.ReactElement {
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>): void => {
-    const d = drag.current;
-    drag.current = null;
+    pointers.current.delete(e.pointerId);
+    const p = press.current;
+    if (pointers.current.size > 0) return; // the rest of a pinch is still down
+    press.current = null;
     const cam = camRef.current;
     const frame = latestFrame.current;
-    if (d === null || cam === null || frame === null) return;
-    // A quick tap is always a click (even with minor jitter); otherwise fall back to the
-    // distance threshold. This keeps spawn/inspect reliable on the first tap.
-    const quickTap = performance.now() - d.t < TAP_MS;
-    if (!quickTap && d.moved >= DRAG_THRESHOLD) return; // a deliberate pan, not a click
+    if (p === null || !p.click || cam === null || frame === null) return;
+    // A quick tap tolerates a little more wander than a slow press, so spawn/inspect
+    // land on the first tap — but a fast swipe still travels too far to be a click.
+    const quickTap = performance.now() - p.t < TAP_MS;
+    if (p.moved >= (quickTap ? TAP_SLOP : DRAG_THRESHOLD)) return; // a pan, not a click
 
     const rect = e.currentTarget.getBoundingClientRect();
     const [wx, wy] = screenToWorld(cam, e.clientX - rect.left, e.clientY - rect.top);
@@ -234,6 +314,7 @@ export function SimCanvas(): React.ReactElement {
         break;
       }
       case "spawn": {
+        if (wx < 0 || wy < 0 || wx > frame.worldWidth || wy > frame.worldHeight) break;
         // Spawn a LARGE, well-endowed, low-metabolism creature at the click so it is easy
         // to see and survives long enough to inspect (the worker auto-inspects it). The
         // camera is intentionally NOT moved — the view stays where the user put it.
@@ -264,14 +345,6 @@ export function SimCanvas(): React.ReactElement {
     }
   };
 
-  const onWheel = (e: React.WheelEvent<HTMLCanvasElement>): void => {
-    const cam = camRef.current;
-    if (cam === null) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const factor = Math.exp(-e.deltaY * 0.0015);
-    camRef.current = zoomAt(cam, factor, e.clientX - rect.left, e.clientY - rect.top);
-  };
-
   // On-screen zoom controls (the wheel is not discoverable, esp. on trackpads). These
   // zoom about the canvas center and refit to the world, mutating the same camera ref
   // the rAF loop reads — so no React re-render is needed.
@@ -300,7 +373,7 @@ export function SimCanvas(): React.ReactElement {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onWheel={onWheel}
+        onPointerCancel={onPointerCancel}
       />
 
       {/* Zoom controls — makes zoom discoverable (the wheel alone is not). */}

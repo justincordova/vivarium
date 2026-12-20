@@ -5,8 +5,8 @@
  * React. Swapping to WebGL later touches only this folder (SPEC.md §Architecture).
  *
  * Visual Design rules enforced here (SPEC.md §Visual Design):
- *  - Trails: the canvas is NOT cleared each frame; we fill a low-alpha black rect
- *    for near-free motion blur, so movement leaves fading trails.
+ *  - Every frame repaints the whole viewport, so drawing the same frame twice gives
+ *    the same pixels — the canvas can skip redraws while nothing changes.
  *  - Day/night: a single translucent overlay derived from `frame.light`.
  *  - The world is the only saturated thing; plants/corpses are muted, creatures
  *    carry the only vivid color (from palette.ts).
@@ -17,8 +17,8 @@ import { FLASH_TICKS, type RenderFrame } from "@worker/protocol";
 import { type Camera, worldToScreen, worldToScreenX, worldToScreenY } from "./camera";
 import { type Appearance, appearance } from "./palette";
 
-/** How aggressively trails fade. Higher = shorter trails (more opaque wipe). */
-const TRAIL_FADE_ALPHA = 0.28;
+/** The void around the world rectangle. */
+const BACKGROUND = "#08080a";
 /** Plant mark base color (muted green, low chroma — chrome-adjacent, not vivid). */
 const PLANT_COLOR = "hsl(130 30% 42%)";
 /** Corpse mark color (desaturated warm gray — distinct from plants and creatures). */
@@ -28,64 +28,104 @@ const CORPSE_COLOR = "hsl(28 18% 46%)";
  * channels). Tuned to comfortably exceed the default creature cap. */
 const RICH_RENDER_MAX = 220;
 
-/**
- * Paint the fading-trail wipe. Call once at the top of each frame instead of
- * `clearRect`. The alpha scales slightly with darkness so night trails linger a
- * touch longer (reads as calmer nocturnal motion) without ever fully persisting.
- */
-export function fadeTrails(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  ctx.save();
-  ctx.globalCompositeOperation = "source-over";
-  ctx.fillStyle = `rgba(8, 8, 10, ${TRAIL_FADE_ALPHA})`;
-  ctx.fillRect(0, 0, width, height);
-  ctx.restore();
-}
-
 /** Muted per-biome fill colors (chrome-adjacent; creatures remain the vivid focus).
  * Index by `Biome` enum value: 0 Water, 1 Grassland, 2 Forest, 3 Barren, 4 Rock.
  * Tuned a touch richer/warmer than the original flat tones so the world looks like an
  * inviting living map, while staying dark and low-chroma enough that the vivid,
  * lineage-hued creatures remain the clear focus (SPEC.md §Visual Design). */
-const BIOME_FILL = [
-  "rgb(28, 66, 96)", // water — deep teal-blue (leans toward the chrome accent)
-  "rgb(44, 70, 48)", // grassland — soft meadow green
-  "rgb(30, 52, 38)", // forest — deeper canopy green
-  "rgb(78, 68, 48)", // barren — warm dry earth
-  "rgb(56, 58, 64)", // rock — cool slate gray
-] as const;
+const BIOME_RGB: readonly (readonly [number, number, number])[] = [
+  [28, 66, 96], // water — deep teal-blue (leans toward the chrome accent)
+  [44, 70, 48], // grassland — soft meadow green
+  [30, 52, 38], // forest — deeper canopy green
+  [78, 68, 48], // barren — warm dry earth
+  [56, 58, 64], // rock — cool slate gray
+];
+/** The pooled-water tint laid over a cell's biome colour. */
+const WATER_TINT = [58, 130, 190] as const;
+
+/** Pixel colour (RGBA bytes) of one terrain cell: its biome, brightened where water
+ * genuinely pools so drought/flood read as changes. Only wet cells are tinted, so land
+ * stays clean. */
+export function terrainPixel(biome: number, water: number): [number, number, number, number] {
+  const base = BIOME_RGB[biome] ?? (BIOME_RGB[1] as readonly [number, number, number]);
+  if (!(water > 0.55)) return [base[0], base[1], base[2], 255];
+  const a = 0.05 + 0.3 * Math.min(1, (water - 0.55) / 0.45);
+  return [
+    Math.round(base[0] * (1 - a) + WATER_TINT[0] * a),
+    Math.round(base[1] * (1 - a) + WATER_TINT[1] * a),
+    Math.round(base[2] * (1 - a) + WATER_TINT[2] * a),
+    255,
+  ];
+}
 
 /**
- * Terrain underlay: fill each grid cell by its authored biome, with a light water
- * shading on top so pooling/drought/flood read as brighter/darker patches. One rect per
- * cell, culled to the viewport. Drawn under plants/creatures.
+ * The terrain as a one-pixel-per-cell bitmap, rebuilt only when a new frame arrives.
+ * Drawing it is then a single scaled `drawImage` instead of one or two `fillRect`s per
+ * cell (~30k on the default grid) every animation frame, and cells can no longer show
+ * hairline seams where neighbouring rects meet at fractional screen coordinates.
  */
-function drawTerrain(ctx: CanvasRenderingContext2D, frame: RenderFrame, cam: Camera): void {
+interface TerrainLayer {
+  frame: RenderFrame | null;
+  canvas: OffscreenCanvas | HTMLCanvasElement | null;
+  pixels: ImageData | null;
+}
+
+const terrainLayer: TerrainLayer = { frame: null, canvas: null, pixels: null };
+
+function makeLayerCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement | null {
+  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h);
+  if (typeof document === "undefined") return null;
+  const el = document.createElement("canvas");
+  el.width = w;
+  el.height = h;
+  return el;
+}
+
+function terrainBitmap(frame: RenderFrame): OffscreenCanvas | HTMLCanvasElement | null {
   const { gridCols, gridRows, biome, water } = frame;
-  if (gridCols <= 0 || gridRows <= 0) return;
-  const cw = frame.worldWidth / gridCols;
-  const ch = frame.worldHeight / gridRows;
-  ctx.save();
-  for (let row = 0; row < gridRows; row++) {
-    for (let col = 0; col < gridCols; col++) {
-      const idx = row * gridCols + col;
-      const x0 = worldToScreenX(cam, col * cw);
-      const y0 = worldToScreenY(cam, row * ch);
-      const x1 = worldToScreenX(cam, (col + 1) * cw);
-      const y1 = worldToScreenY(cam, (row + 1) * ch);
-      if (x1 < 0 || y1 < 0 || x0 > cam.viewW || y0 > cam.viewH) continue;
-      const b = biome[idx] as number;
-      ctx.fillStyle = BIOME_FILL[b] ?? BIOME_FILL[1];
-      ctx.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-      // Water shading on top: brighten where water genuinely pools (drought/flood read
-      // as changes here). Only meaningful cells, so land stays clean.
-      const w = water[idx] as number;
-      if (w > 0.55) {
-        const t = (w - 0.55) / 0.45;
-        ctx.fillStyle = `rgba(58, 130, 190, ${(0.05 + 0.3 * t).toFixed(3)})`;
-        ctx.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-      }
-    }
+  const layer = terrainLayer;
+  if (layer.frame === frame) return layer.canvas;
+  if (
+    layer.canvas === null ||
+    layer.canvas.width !== gridCols ||
+    layer.canvas.height !== gridRows
+  ) {
+    layer.canvas = makeLayerCanvas(gridCols, gridRows);
+    layer.pixels = null;
   }
+  const lctx = layer.canvas?.getContext("2d") as
+    | OffscreenCanvasRenderingContext2D
+    | CanvasRenderingContext2D
+    | null
+    | undefined;
+  if (layer.canvas === null || lctx === null || lctx === undefined) return null;
+  layer.pixels ??= lctx.createImageData(gridCols, gridRows);
+  const data = layer.pixels.data;
+  const cells = gridCols * gridRows;
+  for (let i = 0; i < cells; i++) {
+    const px = terrainPixel(biome[i] as number, water[i] as number);
+    const o = i * 4;
+    data[o] = px[0];
+    data[o + 1] = px[1];
+    data[o + 2] = px[2];
+    data[o + 3] = px[3];
+  }
+  lctx.putImageData(layer.pixels, 0, 0);
+  layer.frame = frame;
+  return layer.canvas;
+}
+
+/** Terrain underlay: the cached cell bitmap stretched over the world rectangle with
+ * smoothing off, so each cell stays a crisp block. Drawn under plants/creatures. */
+function drawTerrain(ctx: CanvasRenderingContext2D, frame: RenderFrame, cam: Camera): void {
+  if (frame.gridCols <= 0 || frame.gridRows <= 0) return;
+  const bitmap = terrainBitmap(frame);
+  if (bitmap === null) return;
+  const [x0, y0] = worldToScreen(cam, 0, 0);
+  const [x1, y1] = worldToScreen(cam, frame.worldWidth, frame.worldHeight);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bitmap, x0, y0, x1 - x0, y1 - y0);
   ctx.restore();
 }
 
@@ -277,7 +317,7 @@ function drawCreature(
 }
 
 /**
- * Draw the whole frame. Order: trail fade → terrain → bounds → plants → corpses →
+ * Draw the whole frame. Order: background → terrain → bounds → plants → corpses →
  * nests → creatures → selection ring → event flashes → day/night overlay. Culls
  * anything off the viewport.
  *
@@ -291,7 +331,8 @@ export function draw(
   cam: Camera,
   selectedId: number | null = null,
 ): void {
-  fadeTrails(ctx, cam.viewW, cam.viewH);
+  ctx.fillStyle = BACKGROUND;
+  ctx.fillRect(0, 0, cam.viewW, cam.viewH);
   drawTerrain(ctx, frame, cam);
   drawBounds(ctx, frame, cam);
 
