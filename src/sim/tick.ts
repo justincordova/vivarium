@@ -77,10 +77,17 @@ function defenseScale(c: Creature): number {
 /** Relative angle from `c`'s heading to a point, in the pinned `[−1,1]` convention. */
 function relAngle(c: Creature, tx: number, ty: number): number {
   const abs = Math.atan2(ty - c.y, tx - c.x);
-  let d = abs - c.heading;
-  while (d > Math.PI) d -= 2 * Math.PI;
-  while (d < -Math.PI) d += 2 * Math.PI;
-  return d / Math.PI;
+  return wrapAngle(abs - c.heading) / Math.PI;
+}
+
+/**
+ * Fold an angle into `[−π, π)` in O(1). Headings are wrapped every turn so they stay
+ * small: an unwrapped heading drifts without bound over a persistent world's life,
+ * and both loop-based folding and Float32 frame encoding degrade with its magnitude.
+ */
+export function wrapAngle(a: number): number {
+  const turn = 2 * Math.PI;
+  return a - turn * Math.floor((a + Math.PI) / turn);
 }
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
@@ -708,7 +715,7 @@ function applyCreature(
   // Movement (turn + accelerate) with cost ∝ speed².
   const mass = 1 + t.K_SIZE * size + t.K_ARMOR * expressTrait(c.genome.armor);
   const appliedTurn = clampSigned(plan.intents.turn) * t.MAX_TURN_RATE * metabolism;
-  c.heading += appliedTurn;
+  c.heading = wrapAngle(c.heading + appliedTurn);
   const appliedAccel = (clampUnit(plan.intents.accelerate) * (t.MAX_ACCEL * metabolism)) / mass;
   const speed = expressTrait(c.genome.speed);
   if (plan.intents.accelerate <= 0) {

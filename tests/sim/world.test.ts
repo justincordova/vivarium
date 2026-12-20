@@ -1,5 +1,6 @@
 import { makeConfig } from "@sim/config";
 import { totalEnergy, totalWater } from "@sim/stats";
+import { tick, wrapAngle } from "@sim/tick";
 import { createWorld } from "@sim/world";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -120,5 +121,29 @@ describe("createWorld — determinism", () => {
     const firstA = a.creatures[0] as (typeof a.creatures)[number];
     const firstB = b.creatures[0] as (typeof b.creatures)[number];
     expect(firstA.x === firstB.x && firstA.y === firstB.y).toBe(false);
+  });
+});
+
+describe("headings stay folded", () => {
+  it("wrapAngle folds any angle into [−π, π) without changing its direction", () => {
+    fc.assert(
+      fc.property(fc.double({ min: -1e6, max: 1e6, noNaN: true }), (a) => {
+        const w = wrapAngle(a);
+        expect(w).toBeGreaterThanOrEqual(-Math.PI);
+        expect(w).toBeLessThan(Math.PI);
+        expect(Math.cos(w)).toBeCloseTo(Math.cos(a), 6);
+        expect(Math.sin(w)).toBeCloseTo(Math.sin(a), 6);
+      }),
+    );
+  });
+
+  it("every living creature's heading is in [−π, π) after a long run", () => {
+    const world = createWorld(5, makeConfig({}));
+    for (let i = 0; i < 2000; i++) tick(world);
+    expect(world.creatures.length).toBeGreaterThan(0);
+    for (const c of world.creatures) {
+      expect(c.heading).toBeGreaterThanOrEqual(-Math.PI);
+      expect(c.heading).toBeLessThan(Math.PI);
+    }
   });
 });
