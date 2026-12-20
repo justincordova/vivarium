@@ -1,6 +1,6 @@
 /**
  * lab.test.ts — Laboratory mode's controlled-experiment guarantees
- * (docs/designs/laboratory.md, phase-5-plan Task 5D.1): the control branch IS the live
+ * (SPEC §Laboratory, phase-5-plan Task 5D.1): the control branch IS the live
  * world's future, the variant differs only by its one setting, both are reproducible
  * from the shared snapshot, and a branch that collapses is judged as a collapse.
  */

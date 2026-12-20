@@ -4,7 +4,7 @@
  * SPEC.md §World-Health Metrics ("balance as search, not taste"). This scalarization was
  * written for the Phase 1 parameter sweep, which needed to *rank* thousands of configs
  * without a human looking at them. Terrarium mode needs the same judgement for the player
- * (`docs/designs/terrarium.md`), so it lives here rather than in `scripts/`: two
+ * (SPEC §Terrarium), so it lives here rather than in `scripts/`: two
  * independent definitions of "interesting" would drift, and then the sweep would be
  * optimizing for something the game does not reward.
  *

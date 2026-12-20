@@ -5,10 +5,12 @@ world of agents with evolved brains that live, compete, reproduce, and speciate.
 TypeScript + Vite + React (chrome only) + a Web Worker running a pure, deterministic
 simulation. The interesting artifact is emergent behavior, not the code.
 
-**Status:** Phases 0–5C shipped. The **beta definition-of-done is met** (persist +
+**Status:** Phases 0–7 shipped. The **beta definition-of-done is met** (persist +
 offline catch-up + "while you were away" report; brains swapped in at Phase 4;
-sandbox, renderer, observability, cold open, seasons all live). Post-beta modes
-(Terrarium/Laboratory, 5D) are deferred per SPEC §Non-Goals. Global conventions (git
+sandbox, renderer, observability, cold open, seasons, terrain and society all live).
+Post-beta, the Terrarium (influence budget) and Laboratory (fork & compare, its own
+`lab.worker.ts`) modes are live; the LLM naturalist and any backend stay deferred per
+SPEC §Non-Goals. `README.md` is the player/dev quick start. Global conventions (git
 format, planning workflow) come from the root `~/agent/AGENTS.md` and are not repeated
 here.
 
@@ -17,13 +19,14 @@ here.
 - `src/sim/` — the pure simulation (see purity rule below)
 - `src/worker/` — owns the `World`, runs ticks, persistence (`persistence.ts`
   IndexedDB rotating slots), offline catch-up (`catchup.ts`), the render/stats frame
-  builders (`frame.ts`), and the worker↔main protocol (`protocol.ts`)
+  builders (`frame.ts`), god-power commands (`commands.ts`), the Laboratory
+  (`lab.ts` pure + `lab.worker.ts`), and the worker↔main protocol (`protocol.ts`)
 - `src/render/` — pure canvas renderer (a function of a frame snapshot)
 - `src/ui/` — React chrome (charts, timeline, inspector, controls, `share.ts` URL/file)
-- `src/store/` — the Zustand store + worker handle (`useSimStore.ts`)
+- `src/store/` — the Zustand stores + worker handles (`useSimStore.ts`, `useLabStore.ts`)
 - `docs/` — SPEC.md, plans, VERSIONING.md, `findings/`, and `designs/` (the
-  session-boundary artifact for in-flight features; currently empty — implemented
-  designs were retired into SPEC.md by sync-docs, and new ones are created on demand)
+  session-boundary artifact for in-flight features; the three left there are shipped
+  and kept only as rationale records — SPEC.md holds the current rules)
 - `public/` — `cold-open.viv.gz` (the pre-evolved first-visit snapshot asset)
 - `assets/` — brand mark
 - `tests/`, `scripts/` — `scripts/` has the headless runner, sweep, A/B compare,
@@ -92,7 +95,9 @@ committing.** (lefthook runs `biome check` on staged files automatically.)
   no migration step can default it. `deserialize` reconciles `config.tunables` against
   the current defaults instead — that is what makes an old blob total. Never bypass it:
   a missing tunable reads `undefined`, and NaN silently destroys ledger quanta rather
-  than throwing.
+  than throwing. Every numeric tunable defaults to non-negative bounds; if a new one
+  needs another range (fraction, positive integer, signed), add it to `OVERRIDES` in
+  `src/sim/tunables.ts` — the same bounds guard saves, sliders and share links.
 - **Offline catch-up must be bit-identical to live ticks** — it calls the same
   `tick()`+`recordHistory()`, stripping only observation (no frame/stats emission).
   `tests/sim/catchup.test.ts` is the guard; never sneak a side effect into a
@@ -106,8 +111,8 @@ committing.** (lefthook runs `biome check` on staged files automatically.)
 - **`docs/SPEC.md`** — the full simulation specification (source of truth). Read the
   relevant section before implementing; it preserves the *reasoning*, not just the
   decision.
-- **`docs/plans/phase-N-plan.md`** — the per-phase execution plans (0–5 shipped).
-  **`docs/findings/`** records empirical verdicts (e.g. the Phase 4 keep-patchbay
-  decision). Post-beta modes (5D) remain planned-but-deferred.
+- **`docs/plans/phase-N-plan.md`** — the per-phase execution plans (0–7 shipped);
+  `docs/plans/future-work.md` lists what is still deferred. **`docs/findings/`**
+  records empirical verdicts (e.g. the Phase 4 keep-patchbay decision).
 - **`docs/VERSIONING.md`** — the three version tracks (commits, `v0.x.0` milestone
   tags per phase gate, and the serialized save-format integer).

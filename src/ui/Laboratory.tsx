@@ -1,6 +1,6 @@
 /**
  * Laboratory.tsx — fork the live world, change one setting on one branch, run both from
- * the same moment, and compare (docs/designs/laboratory.md).
+ * the same moment, and compare (SPEC §Laboratory).
  *
  * Lazy-loaded with the other recharts views. The live world keeps running behind the
  * panel; the experiment runs in its own worker (`useLabStore`).

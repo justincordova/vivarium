@@ -1,6 +1,6 @@
 /**
  * labSummary.ts — the Laboratory's plain-language helpers, kept out of the lazy-loaded
- * component so they are testable without recharts (docs/designs/laboratory.md).
+ * component so they are testable without recharts (SPEC §Laboratory).
  */
 
 import type { LabVerdict } from "@worker/lab";

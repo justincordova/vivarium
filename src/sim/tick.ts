@@ -607,7 +607,7 @@ export function tick(world: World): void {
 
   world.tick++;
 
-  // 4.6 Terrarium influence accrual (docs/designs/terrarium.md). Keyed off the tick
+  // 4.6 Terrarium influence accrual (SPEC §Terrarium). Keyed off the tick
   // counter rather than a per-tick fraction so the budget is an exact integer at every
   // tick — a float accumulator would make the value depend on how the ticks were batched,
   // and offline catch-up batches them differently from live play. Nothing else in the sim

@@ -1,14 +1,14 @@
 # Vivarium — Evolutionary Ecosystem Simulator
 
-> **Status:** Phases 0–5C shipped; the **beta definition-of-done is met** (persist +
+> **Status:** Phases 0–7 shipped; the **beta definition-of-done is met** (persist +
 > offline catch-up + "while you were away" report), followed by a **welcoming
 > observatory UI overhaul** (landing screen, themed chrome, organism rendering — see
-> §Visual Design / §Player Experience). A larger **Living World redesign** is now
-> approved and in progress (see §Living World redesign below and
-> `docs/designs/living-world.md`); until its phases land, the rules in this spec
-> describe the current running system. This spec is the source of truth for the
-> rules; where the shipped code refined a decision, the relevant section notes it.
-> Post-beta modes (Terrarium/Laboratory, LLM naturalist) remain deferred (§Non-Goals).
+> §Visual Design / §Player Experience) and the **Living World redesign** (terrain,
+> procedural creatures, emergent society — §Living World redesign). The post-beta
+> **Terrarium** and **Laboratory** modes are live (§Terrarium, §Laboratory). This spec
+> is the source of truth for the rules; where the shipped code refined a decision, the
+> relevant section notes it. The LLM naturalist and any backend remain deferred
+> (§Non-Goals).
 > **Purpose:** Fully pin the simulation rules — sensors, actions, parameters and
 > their costs, removal conditions, plant lifecycle, energy return, contest
 > resolution, initial conditions, tick semantics and units — before any code
@@ -34,7 +34,7 @@ The project succeeds if it produces things the author did not anticipate.
 
 ---
 
-## Living World redesign (approved, in progress)
+## Living World redesign (shipped — phases 6 and 7)
 
 The beta proves the emergence thesis but reads, to a normal player, as "green dots
 in an empty petri dish": the world has no *places* worth caring about, and the
@@ -80,9 +80,10 @@ scaffold (old blobs default to all-grassland, water-uniform terrain).
 (bigger world, biomes, water bodies, movement cost, terrain sensing, save
 migration, regenerated cold-open), (2) procedural creatures + humanized UI split,
 (3) social primitives + emergent packs/homes + new cold-open. Determinism, closed
-ledgers, `sim/` purity, and the layering direction hold throughout. This section is
-the index; the design doc holds the full reasoning and rejected alternatives, and
-will be folded into the body sections by sync-docs as phases land.
+ledgers, `sim/` purity, and the layering direction hold throughout. All three phases
+shipped (tags v0.6.0, v0.7.0); the brain geometry later settled at 420 arrows and the
+save format at v5 (nests + `sociality`). This section is the index; the design doc
+holds the full reasoning and rejected alternatives.
 
 ---
 
@@ -1264,11 +1265,13 @@ summer adaptation is winter maladaptation — the optimum *moves*).
 - `serialize()` / `deserialize()` live in `sim/`, pure and versioned. Autosave,
   download, and headless checkpointing all call the same two functions.
 - **A `version` in every snapshot from the first write** (started at `1`; **now
-  `3`**). v1→v2 (Phase 4) defaults a missing `config.brainKind` to `'rule'` so a
+  `6`**). v1→v2 (Phase 4) defaults a missing `config.brainKind` to `'rule'` so a
   pre-brain save keeps running the rule policy; v2→v3 (Phase 5A.3) defaults the
   lineage-identity + typed-event fields (`lineageRoots`, `lineageEvents`, `dominant`,
   `rootPopSnapshots`) so an older save loads and simply starts lineage tracking from
-  reload (no fabricated history). Rotating-slot autosave + offline catch-up are live:
+  reload (no fabricated history); v3→v4 terrain; v4→v5 nests, `sociality` and the
+  420-arrow brain geometry; v5→v6 Terrarium `influence`. A blob written by a *newer*
+  build is refused rather than misread. Rotating-slot autosave + offline catch-up are live:
   the worker autosaves to IndexedDB (`world:a`/`world:b` + `meta`, write-older-then-flip)
   on a ~30 s wall-clock timer and on tab-hide; on reopen it replays the ticks owed since
   the save (capped at `MAX_OFFLINE_TICKS`) using the same `tick()` — bit-identical to
@@ -1302,6 +1305,15 @@ summer adaptation is winter maladaptation — the optimum *moves*).
 - Store `lastSavedRealTime` in the snapshot (needed for catch-up).
 - **Free test:** 500 ticks → serialize → deserialize → 500 more ≡ a straight
   1000-tick run. Passing proves the save system *and* determinism.
+- **Loading is defensive, never trusting.** `deserialize` clamps trait alleles to their
+  ranges, zeroes non-finite brain weights, pads/zeroes recurrent state, reconciles tunables
+  against the current defaults and clamps each to its legal range (`src/sim/tunables.ts` —
+  the same bounds guard the sliders and share links), gives a missing RNG stream a distinct
+  fallback state, and **throws** on a ledger grid of the wrong size (a save that would mint
+  or destroy quanta is corrupt, not repairable). Adding a tunable needs no version bump.
+- **A tick that throws retires the world.** The worker stops, drops the autosaver (so a
+  half-finished tick is never saved over the last good one) and reports a fault; the UI
+  offers a reload.
 
 ---
 
@@ -1320,7 +1332,9 @@ for (let i = 0; i < ticksOwed; i++) tick(world);
 ```
 
 - **`MAX_OFFLINE_TICKS` is mandatory** and chosen (after benchmarking) so the
-  worst case is under ~20 seconds of catch-up.
+  worst case is under ~20 seconds of catch-up. Currently **3,000** (worst measured
+  world ≈6.2 ms/tick after the indexed-food-lookup perf pass); caps baked into older
+  saves by earlier builds (3,600 / 1,000 / 550) are lifted to the current default on load.
 - **Catch-up runs stripped down:** no rendering, stats sampled every 100th tick,
   lineage recorded as aggregate counts (not tree nodes), progress posted every
   ~5,000 ticks.
@@ -1344,6 +1358,9 @@ for (let i = 0; i < ticksOwed; i++) tick(world);
   dead lineage branches, retaining only ancestors of living creatures plus
   summaries of notable extinct lineages. The downsampled-history shape is part of
   the `version: 1` snapshot schema so adding it later is not a migration.
+  *Shipped:* old history samples are thinned by doubling the bucket width until at
+  most `HISTORY_MAX_OLD_SAMPLES` remain, and `lineageRoots` is pruned to living
+  creatures on the history cadence — neither touches the simulation trajectory.
 
 ---
 
@@ -1383,7 +1400,10 @@ efficiently.
 | **3 — the sandbox** | Inspector, param sliders, spawn/delete/paint, follow-cam, pause/step/speed. **Ship it.** |
 | **4 — brains** ✅ shipped | Config-selectable `PatchbayBrain` (fixed-skeleton forward pass, pinned activation, recurrence); sensor/action seam in `tick.ts`; same-seed A/B vs rule (`scripts/compare.ts`); brain-capacity instruments + verdict (`docs/findings/phase-4-brain-capacity.md`). **Verdict: keep patchbay.** Save format bumped v1→v2. |
 | **5A–5C** ✅ shipped | Persistence (IndexedDB rotating slots) + offline catch-up + "while you were away" report → shareable URL + gzip export/import → observability (timeline scrubber, lineage-population speciation view) + pre-evolved cold open → seasonal/day-night temperature (a cold metabolic surcharge selecting through `size`). **Beta DoD met.** |
-| **5D+** (post-beta) | Terrarium / Laboratory modes → LLM naturalist → hall-of-fame backend. Deferred (§Non-Goals); gated on demand. |
+| **6 — terrain** ✅ shipped | Authored terrain layer (biomes, water bodies, move cost), terrain senses (SENSORS 18→21), save v4, re-evolved cold open. |
+| **7 — society** ✅ shipped | `nest` action, kin senses, `sociality` gene, nest territories, plain-language chronicle; save v5. |
+| **5D** ✅ shipped | Terrarium (§Terrarium, save v6) and Laboratory (§Laboratory). |
+| **later** | LLM naturalist → hall-of-fame backend. Deferred (§Non-Goals); gated on demand. |
 
 ---
 
@@ -1416,9 +1436,80 @@ efficiently.
   short, dismissible, **re-openable** first-run coachmark points at both. *(This
   supersedes the one-shot fade-out cold-open captions: comprehension is now
   recoverable, honoring "never hide information; information is the reward.")*
-- **Terrarium** (stewardship budget, leaderboard) and **Laboratory** (forking:
-  snapshot, branch, change one parameter, run both, compare) are **deferred to
-  post-beta** but the save format must not preclude forking.
+- **Terrarium** (stewardship budget) and **Laboratory** (forking: snapshot, branch,
+  change one parameter, run both, compare) shipped post-beta — see §Terrarium and
+  §Laboratory. The leaderboard stays deferred (no backend).
+- **Every world knows where it came from.** `createWorld` records a `WorldOrigin`
+  (`seed`, a private copy of the creation `config`, `edited`), serialized as an optional
+  field (no version bump). The seed label, the share link and the extinction overlay's
+  "next seed" all derive from it: a share link encodes the origin's seed plus only the
+  numeric tunables that differ from the defaults, and is **refused** (with a pointer to
+  export) when the world can't be reproduced from a link — no origin (an older save or
+  import), a non-default non-tunable config, or a hand-edited world. Any successful
+  god-power, genome edit or slider change sets `edited`, shown as a "hand-edited" mark.
+  Opening a shared link never silently overwrites a saved world: if a save exists the
+  landing screen asks first.
+- **The inspector is live.** The worker watches the inspected creature and pushes its card
+  every few ticks; when it dies the card turns into an epilogue ("gone from the world at
+  tick N") instead of freezing. Chronicle entries are buttons that find and follow the
+  eldest living member of that bloodline.
+- **Keyboard first.** Space play/pause, → step (shift: 100), 1–4 speed, i/s/x/[/] tools,
+  g science mode, l laboratory, h panels, ? help, Esc to clear. Shortcuts are listed in the
+  legend and ignored while typing or adjusting a slider.
+- **Small screens.** The side panels can be hidden (`h`), and start hidden below 768 px
+  wide; the inspector still opens when a creature is selected.
+
+---
+
+## Terrarium — stewardship with a budget
+
+The free god-powers are a debug console, not a mechanic: nothing is at stake in using one.
+Terrarium is an opt-in mode (a toggle beside science mode; off, nothing changes) that
+prices them and scores the world.
+
+- **Influence lives in the World and is serialized** (save v5 → v6, defaulting to full).
+  It refills **per tick** (`INFLUENCE_REFILL_TICKS` per point up to `INFLUENCE_MAX`), never
+  per wall-clock second, so offline catch-up refills it for free with no separate path.
+- **Costs are ordered by how much they perturb the world:** spawn 25 (a genome that did not
+  evolve), delete 10, drought/flood 40 (a world-wide field shock). The budget is a pacing
+  device: you must choose *when* to intervene.
+- **The worker is the rule, the UI a hint.** An unaffordable command is a no-op rejected
+  atomically in the worker; the UI also disables the button.
+- **Genome editing and world settings are locked** in Terrarium. Free, they bypassed the
+  budget; priced, a slider drag would send dozens of charges. Both are sandbox-only.
+- **Scoring reuses `rankScore`** (moved to `src/sim/score.ts`, imported by the sweep), so
+  there is one definition of "interesting". It measures the *world*, never the player's
+  interventions — scoring the player invites optimizing the scorer instead of the ecology.
+- **No leaderboard** — still no backend (§Non-Goals); the score is local.
+
+---
+
+## Laboratory — fork the world and compare
+
+A single run cannot answer "what did that slider change *do*?": evolution is chaotic and
+the population would have wandered anyway. The Laboratory (`l`) runs a controlled
+experiment.
+
+- **Same snapshot, one change.** Both branches start from one serialized snapshot of the
+  live world, RNG state included. The control is exactly the live world's own future
+  (headless ticks are bit-identical to live ones — the catch-up guarantee), so divergence is
+  caused by the one changed parameter plus the chaos it seeds.
+- **One parameter, from the slider list**, with the slider's range; the panel suggests
+  doubling (or halving) the current value. Several at once would defeat the comparison.
+- **Its own worker, headless.** `lab.worker.ts` ticks both branches in yielding chunks and
+  samples population, species (clustered directly, so off-grid forks still chart) and plants
+  every `LAB_SAMPLE_INTERVAL` ticks. Horizons are presets (2k / 10k / 30k ticks). The live
+  world keeps its frame rate and autosave; an experiment can never write to the save.
+- **Judged on what happened after the fork.** Each branch's verdict is `worldHealth` +
+  `rankScore` over its own post-fork samples and extinctions; `survivalTicks` counts from
+  the fork, so a collapse scores as a collapse.
+- **Adopting the variant is explicit and confirmed**: it swaps the live world through
+  `loadSave` (like an import), marks it hand-edited, and is disabled in Terrarium.
+- **Nothing persisted.** Closing the panel stops a run in progress; a finished result stays
+  until the next run. Replacing the live world invalidates the experiment, so it can never
+  offer to swap in a fork of a world that is gone.
+- **Out of scope:** more than two branches or value sweeps (`scripts/sweep.ts` does that),
+  watching a branch render, god powers on a branch.
 
 ---
 

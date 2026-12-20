@@ -541,7 +541,7 @@ export const K_ANGLE = 1.0;
  */
 export const ATTACK_DAMAGE_COEF = 2.0;
 
-// ── Terrarium mode — the stewardship budget (docs/designs/terrarium.md) ──────
+// ── Terrarium mode — the stewardship budget (SPEC §Terrarium) ──────
 //
 // Influence is what makes a god-power a *decision* rather than a debug button. It
 // accrues per TICK, never per wall-clock second: wall-clock must not enter `sim/`, and a

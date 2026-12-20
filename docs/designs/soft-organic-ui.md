@@ -1,5 +1,7 @@
 # Soft Organic / Living-World Chrome
 
+**Status:** shipped. Kept as the rationale record (rejected alternatives, trade-offs); SPEC.md holds the current rules.
+
 ## Context
 
 Vivarium's in-world chrome was inconsistent (the ControlPanel and Charts were hardcoded

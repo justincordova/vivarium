@@ -142,5 +142,5 @@ export function evaluate(
 }
 
 // Re-exported so the sweep and its tests keep one import site while `sim/score.ts`
-// remains the single definition of "interesting" (see docs/designs/terrarium.md).
+// remains the single definition of "interesting" (see SPEC §Terrarium).
 export { rankScore };

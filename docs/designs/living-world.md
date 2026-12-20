@@ -1,5 +1,7 @@
 # Living World — terrain, procedural creatures, humanized UI, emergent society
 
+**Status:** shipped. Kept as the rationale record (rejected alternatives, trade-offs); SPEC.md holds the current rules.
+
 ## Context
 
 Vivarium's beta is a faithful *emergence instrument*: point-creatures with evolved

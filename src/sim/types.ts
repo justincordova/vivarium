@@ -524,7 +524,7 @@ export interface World {
   /** Wall-clock of last save; attached outside sim/ for catch-up. Not read by tick(). */
   lastSavedRealTime: number;
   /**
-   * Terrarium mode's stewardship budget (`docs/designs/terrarium.md`). Accrues per tick up
+   * Terrarium mode's stewardship budget (SPEC §Terrarium). Accrues per tick up
    * to `INFLUENCE_MAX` and is spent by the god-powers, which the worker gates on it.
    *
    * In the World (and serialized) rather than worker-runtime state because it must survive

@@ -1,7 +1,7 @@
 /**
  * lab.ts — Laboratory mode's pure core: fork one snapshot into a control and a variant
  * branch, advance both headlessly, and judge what happened after the fork
- * (docs/designs/laboratory.md).
+ * (SPEC §Laboratory).
  *
  * Kept out of `lab.worker.ts` so it runs under Vitest in Node. Each branch advances with
  * the SAME `tick()` + `recordHistory()` the live loop and offline catch-up use, so the

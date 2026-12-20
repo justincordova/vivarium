@@ -1,6 +1,6 @@
 /**
  * useLabStore.ts — Laboratory mode's state and its worker handle
- * (docs/designs/laboratory.md).
+ * (SPEC §Laboratory).
  *
  * Separate from `useSimStore` because the experiment runs in its own worker with its
  * own lifecycle: the live world never waits on it, and closing the panel can throw the

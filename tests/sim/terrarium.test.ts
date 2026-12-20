@@ -1,5 +1,5 @@
 /**
- * terrarium.test.ts — the stewardship budget (`docs/designs/terrarium.md`).
+ * terrarium.test.ts — the stewardship budget (SPEC §Terrarium).
  *
  * The budget is World state that `tick()` accrues and `worker/commands.ts` spends, so the
  * properties worth pinning are the ones that make it *fair*: it must accrue purely from

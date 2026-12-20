@@ -13,28 +13,16 @@ Nothing here is a bug or a regression — it is planned, out-of-beta-scope work.
 
 ## 1. Post-beta modes (5D) — Terrarium & Laboratory
 
-Deferred per SPEC §Non-Goals and §Build Order (all 5D exit-criteria checkboxes are
-unchecked by design). Full task specs already exist in
-`docs/plans/phase-5-plan.md` §"Task 5D.1 / 5D.2" — this section is just the pickup
-pointer and the design-home note.
+Both modes now exist; what remains deferred is the part of Terrarium that needs a
+server.
 
-- **Laboratory (forking).** Snapshot at any tick → branch → change one parameter → run
-  both → side-by-side world-health compare. The save format was kept fork-ready from
-  Phase 0.9, so **no save-format change is required**. Implementation sketch: serialize
-  the current world → spawn a second worker from the same snapshot → change one param on
-  one branch → reuse the Phase-1 WorldHealth metrics + Phase-3 charts for the compare.
-- **Terrarium (stewardship + leaderboard).** A refilling influence budget (seed plant
-  cheap, spawn predator expensive, meteor very expensive), scoring worlds by
-  *interestingness* (reward oscillation/diversity, punish stagnation) via WorldHealth.
-  The leaderboard is the **only** place a serverless function may appear — SPEC
-  §Non-Goals states "No backend, no auth, no server-side persistence," so defer any
-  backend until this mode is actually built.
-
-**Where the design doc goes.** Per the root planning workflow, an in-flight feature's
-session-boundary artifact is `docs/designs/<feature>.md`. That directory exists (with a
-`.gitkeep`) but is currently empty — implemented designs were retired into SPEC.md by
-sync-docs. A future 5D session should create `docs/designs/laboratory.md` /
-`docs/designs/terrarium.md` there (brainstorm → design doc → plan → execute).
+- **Laboratory (forking)** — implemented; see SPEC §Laboratory. It forks the
+  live world in its own worker, changes one setting on one branch, and compares the two
+  with the WorldHealth metrics. Still out of scope: more than two branches, a live render
+  of a branch, god-powers on a branch.
+- **Terrarium (stewardship)** — implemented; see SPEC §Terrarium. The
+  **leaderboard** is still deferred: it is the only place a serverless function may
+  appear, and SPEC §Non-Goals states "No backend, no auth, no server-side persistence."
 
 ---
 
@@ -83,7 +71,12 @@ to compare against:
 | Era | Grid / world | Worst-case rate | Cap | Bound |
 |---|---|---|---|---|
 | Phase 4 / 5C.1 | 64×64 · 200×200 | ~5.26–5.5 ms/tick | 3600 | ≈ 19.8 s |
-| **Current** | **128×128 · 1000×1000** | **~18.6 ms/tick** | **1000** | **≈ 18.6 s** |
+| Phase 6–7 | 128×128 · 1000×1000 | ~18.6 ms/tick | 1000, later 550 | ≈ 18.6 s |
+| **Current** (indexed food lookups, bounded spatial scans) | **128×128 · 1000×1000** | **~6.2 ms/tick** | **3000** | **≈ 18.6 s** |
+
+Saves written under a retired default cap (3600, 1000, 550) are lifted to the current
+default on load (`RETIRED_OFFLINE_CAPS` in `serialize.ts`); a deliberately chosen value is
+kept.
 
 **Note the trap this fell into once already:** Phase 6 enlarged the default world without
 re-deriving the constant, so for several phases the documented inequality described a
@@ -102,12 +95,6 @@ constant + the derivation comment in `constants.ts`.
 Minor items surfaced during QA that are safe today and out of scope for beta — recorded
 so they aren't rediscovered as "new":
 
-- **`deGenome` does not clamp trait alleles on load** (`src/sim/serialize.ts`). A
-  hand-crafted/corrupt save with an out-of-range allele (e.g. `offspringInvestment < 1`)
-  would bypass the mutation-time clamp. Safe in practice: imports are validated on the
-  main thread before reaching the worker, and every mutation/founder-seed path clamps. If
-  ever hardening against adversarial saves, clamp allele ranges in `deGenome`/
-  `dePlantGenome` on load.
 - **True cross-engine determinism** would additionally require pinning the movement
   kinematics (`Math.sin/cos/atan2/hypot`) and the Box–Muller `gaussian`, which currently
   use raw transcendentals on state-affecting paths. The determinism guarantee today is

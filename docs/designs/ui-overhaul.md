@@ -1,5 +1,7 @@
 # UI Overhaul — Beautiful Welcoming Observatory
 
+**Status:** shipped. Kept as the rationale record (rejected alternatives, trade-offs); SPEC.md holds the current rules.
+
 ## Context
 
 Vivarium's beta shipped a UI faithful to the original SPEC §Visual Design: an

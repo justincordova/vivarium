@@ -186,7 +186,7 @@ export interface StatsPayload {
    * accumulation logic — it renders whatever the latest stats carry.
    */
   events: WorldEvent[];
-  /** Terrarium: the stewardship budget remaining (docs/designs/terrarium.md). */
+  /** Terrarium: the stewardship budget remaining (SPEC §Terrarium). */
   influence: number;
   /**
    * Terrarium: how interesting this world is, from the same `rankScore` the Phase 1 sweep
@@ -319,7 +319,7 @@ export type Command =
   | { t: "paint"; field: PaintField; cell: number; delta: number; brush?: number }
   /** `seq` is echoed back as the `world` reply's `paramSeq`, applied or refused. */
   | { t: "setParam"; key: string; value: number; seq?: number }
-  /** Terrarium mode on/off (docs/designs/terrarium.md) — gates god-powers on `influence`. */
+  /** Terrarium mode on/off (SPEC §Terrarium) — gates god-powers on `influence`. */
   | { t: "terrarium"; on: boolean };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -373,7 +373,7 @@ export type Event =
   | { t: "located"; lineage: number; id: number | null };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Laboratory worker (docs/designs/laboratory.md)
+// Laboratory worker (SPEC §Laboratory)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**

@@ -1,6 +1,6 @@
 /**
  * params.ts — the curated, player-facing world settings: the control panel's sliders and
- * the Laboratory's one variable (docs/designs/laboratory.md). Defaults come from the
+ * the Laboratory's one variable (SPEC §Laboratory). Defaults come from the
  * sim's own config so a retuned constant can never leave a slider showing a stale value.
  */
 

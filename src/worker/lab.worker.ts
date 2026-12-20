@@ -1,7 +1,7 @@
 /**
  * lab.worker.ts — runs a Laboratory experiment off both the main thread and the sim
  * worker, so the live world keeps its frame rate and its autosave, and an experiment
- * can never touch the saved world (docs/designs/laboratory.md).
+ * can never touch the saved world (SPEC §Laboratory).
  *
  * Message plumbing + the chunked loop only; the experiment itself is `lab.ts`.
  */

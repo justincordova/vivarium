@@ -106,7 +106,7 @@ function writeCatchupPref(enabled: boolean): void {
 const TERRARIUM_PREF_KEY = "vivarium:terrarium";
 
 /** Read the Terrarium preference. Default OFF — the free sandbox god-powers are an
- * existing feature, so budgeting them must be opted into (docs/designs/terrarium.md). */
+ * existing feature, so budgeting them must be opted into (SPEC §Terrarium). */
 function readTerrariumPref(): boolean {
   try {
     return localStorage.getItem(TERRARIUM_PREF_KEY) === "on";

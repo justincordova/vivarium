@@ -4,7 +4,7 @@
  * remove), and move-water down/up (drought / flood — SPEC.md §Water labels this
  * "move water," not "remove," since beta has no atmosphere sink).
  *
- * In Terrarium mode (`docs/designs/terrarium.md`) each power also carries an influence
+ * In Terrarium mode (SPEC §Terrarium) each power also carries an influence
  * cost and is dimmed when unaffordable. That is a *hint* only — the worker owns the budget
  * and is what actually refuses the command, since it is the only place that can
  * check-and-spend atomically at a tick boundary.
