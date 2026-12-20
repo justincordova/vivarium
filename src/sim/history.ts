@@ -123,6 +123,7 @@ export function recordHistory(world: World): void {
   // Typed lineage events (Phase 5A.3) — detected on this same cadence so they fire
   // identically live or during offline catch-up (deterministic; no RNG/wall-clock).
   detectLineageEvents(world);
+  pruneLineageRoots(world);
   world.history.push(sample);
   downsampleOldHistory(world);
 }
@@ -286,19 +287,48 @@ export function downsampleOldHistory(world: World): void {
   const recentStart = h.length - C.HISTORY_RECENT_WINDOW;
   if (recentStart <= 1) return; // nothing old enough to thin yet
 
+  // The bucket width starts at HISTORY_DOWNSAMPLE_TICKS and doubles until the old part
+  // fits HISTORY_MAX_OLD_SAMPLES, so memory stays bounded however long the world lives.
+  let width = C.HISTORY_DOWNSAMPLE_TICKS;
+  let kept = thinOld(h, recentStart, width);
+  while (kept.length > C.HISTORY_MAX_OLD_SAMPLES) {
+    width *= 2;
+    kept = thinOld(kept, kept.length, width);
+  }
+  // Append the untouched recent window in order.
+  for (let i = recentStart; i < h.length; i++) kept.push(h[i] as HistorySample);
+  world.history = kept;
+}
+
+/** Keep the first sample of each `width`-tick bucket among `h[0..end)`. */
+function thinOld(h: readonly HistorySample[], end: number, width: number): HistorySample[] {
   const kept: HistorySample[] = [];
   let lastBucket = Number.NEGATIVE_INFINITY;
-  for (let i = 0; i < recentStart; i++) {
+  for (let i = 0; i < end; i++) {
     const s = h[i] as HistorySample;
-    const bucket = Math.floor(s.tick / C.HISTORY_DOWNSAMPLE_TICKS);
+    const bucket = Math.floor(s.tick / width);
     if (bucket !== lastBucket) {
       kept.push(s);
       lastBucket = bucket;
     }
   }
-  // Append the untouched recent window in order.
-  for (let i = recentStart; i < h.length; i++) kept.push(h[i] as HistorySample);
-  world.history = kept;
+  return kept;
+}
+
+/**
+ * Drop `lineageRoots` entries for creatures that are no longer alive. Roots are only
+ * ever looked up for living creatures (a birth reads its living parent), so the dead
+ * entries are pure growth — one per creature ever born, forever. Rebuilt in creature
+ * index order; nothing iterates the map's keys, so its order never reaches the sim.
+ */
+export function pruneLineageRoots(world: World): void {
+  const pruned: Record<number, number> = {};
+  const cs = world.creatures;
+  for (let i = 0; i < cs.length; i++) {
+    const id = (cs[i] as Creature).id;
+    pruned[id] = world.lineageRoots[id] ?? id;
+  }
+  world.lineageRoots = pruned;
 }
 
 /**

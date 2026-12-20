@@ -610,6 +610,12 @@ export const HISTORY_RECENT_WINDOW = 200;
 /** Older history is downsampled to one point per this many ticks (SPEC.md §Lineage). (tunable) */
 export const HISTORY_DOWNSAMPLE_TICKS = 1000;
 
+/**
+ * Cap on the downsampled (older-than-recent) part of `world.history`. Once it would
+ * exceed this, the bucket width doubles until it fits, so an ancient world keeps a
+ * coarser but bounded record instead of one sample per 1000 ticks forever. (tunable) */
+export const HISTORY_MAX_OLD_SAMPLES = 500;
+
 /** How often (in ticks) a history sample is recorded into `world.history`. (tunable) */
 export const HISTORY_SAMPLE_INTERVAL = 100;
 

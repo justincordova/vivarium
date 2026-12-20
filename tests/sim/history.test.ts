@@ -66,6 +66,41 @@ describe("history sampling", () => {
     expect(new Set(buckets).size).toBe(buckets.length);
   });
 
+  it("an ancient world's history stays bounded and keeps its oldest sample", () => {
+    const w = createWorld(7, makeConfig({}));
+    // ~2M ticks at full cadence: 20k samples, far past HISTORY_MAX_OLD_SAMPLES buckets.
+    for (let s = 0; s <= 20_000; s++) {
+      w.history.push({
+        tick: s * C.HISTORY_SAMPLE_INTERVAL,
+        population: 10,
+        plantCount: 0,
+        corpseCount: 0,
+      });
+      downsampleOldHistory(w);
+    }
+    expect(w.history.length).toBeLessThanOrEqual(
+      C.HISTORY_MAX_OLD_SAMPLES + C.HISTORY_RECENT_WINDOW,
+    );
+    expect(w.history[0]?.tick).toBe(0);
+    const ticks = w.history.map((h) => h.tick);
+    expect([...ticks].sort((a, b) => a - b)).toEqual(ticks);
+    expect(new Set(ticks).size).toBe(ticks.length);
+  });
+
+  it("lineage roots keep only living creatures, and live roots are unchanged", () => {
+    const w = runWithHistory(5, 3000);
+    const alive = w.creatures.map((c) => c.id).sort((a, b) => a - b);
+    expect(
+      Object.keys(w.lineageRoots)
+        .map(Number)
+        .sort((a, b) => a - b),
+    ).toEqual(alive);
+    for (const c of w.creatures) {
+      const root = w.lineageRoots[c.id] as number;
+      expect(root).toBeLessThanOrEqual(c.id);
+    }
+  });
+
   it("per-gene trait moments are recorded on each sample", () => {
     const w = runWithHistory(3, C.HISTORY_SAMPLE_INTERVAL);
     const last = w.history[w.history.length - 1];
