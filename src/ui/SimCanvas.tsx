@@ -2,7 +2,8 @@
  * SimCanvas.tsx — the canvas element + the requestAnimationFrame render loop.
  *
  * This component runs NO sim logic. It reads the latest worker frame from the
- * non-reactive `latestFrame` ref and draws it via `render/canvas.draw`. The camera
+ * non-reactive `latestFrame` ref and draws it via `render/canvas.draw`, blending creature
+ * motion from the previous frame toward it (`render/interpolate.ts`). The camera
  * lives in a ref (mutated on drag/wheel, read by the rAF loop) so panning/zooming
  * never triggers a React re-render — the only thing that moves is the simulation.
  *
@@ -22,6 +23,7 @@ import {
   zoomAt,
 } from "@render/camera";
 import { draw } from "@render/canvas";
+import { canBlend, FrameBlend } from "@render/interpolate";
 import { appearance } from "@render/palette";
 import { latestFrame, useSimStore } from "@store/useSimStore";
 import type { RenderFrame } from "@worker/protocol";
@@ -41,6 +43,10 @@ const TAP_SLOP = 20;
 /** Water quanta moved per drought/flood click. */
 const WATER_BRUSH_DELTA = 400;
 const WATER_BRUSH_RADIUS = 2;
+/** Bounds on the expected gap between worker frames that motion is blended over (ms). A
+ * frame after a long pause (a single step) still glides in, but never drags for seconds. */
+const BLEND_MIN_MS = 16;
+const BLEND_MAX_MS = 200;
 
 interface DeathNote {
   id: number;
@@ -60,6 +66,9 @@ export function SimCanvas(): React.ReactElement {
   // The followId a death note was already emitted for, so the rAF loop emits it exactly
   // once regardless of when the `setFollow(null)` store write propagates.
   const deathEmittedFor = useRef<number | null>(null);
+  // The frame the canvas last drew — blended between worker frames, so it can trail the
+  // newest one slightly. Clicks hit-test against this, i.e. against what the player sees.
+  const shownFrame = useRef<RenderFrame | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -102,9 +111,29 @@ export function SimCanvas(): React.ReactElement {
     // element's CSS size alone, so the observer misses it; the window resize does not.
     window.addEventListener("resize", fitCanvas);
 
+    // Motion blending (render/interpolate.ts): the newest worker frame, when it arrived,
+    // the expected gap to the next one, and the blend from what was on screen toward it.
+    let source: RenderFrame | null = null;
+    let arrivedAt = 0;
+    let gapMs = BLEND_MIN_MS;
+    let blend: FrameBlend | null = null;
+
     let raf = 0;
-    const loop = (): void => {
-      const frame = latestFrame.current;
+    const loop = (now: number): void => {
+      const latest = latestFrame.current;
+      if (latest !== source) {
+        const onScreen = shownFrame.current;
+        if (source !== null && latest !== null && onScreen !== null && canBlend(source, latest)) {
+          gapMs = Math.min(BLEND_MAX_MS, Math.max(BLEND_MIN_MS, now - arrivedAt));
+          blend = new FrameBlend(onScreen, latest);
+        } else {
+          blend = null;
+        }
+        source = latest;
+        arrivedAt = now;
+      }
+      const frame = blend !== null ? blend.at((now - arrivedAt) / gapMs) : latest;
+      shownFrame.current = frame;
       let cam = camRef.current;
       // Re-fit the camera the first time a REAL frame arrives (the mount-time fit used the
       // 200×200 fallback because no frame existed yet). Guarded so later pan/zoom/resize
@@ -261,9 +290,10 @@ export function SimCanvas(): React.ReactElement {
    * so score each candidate against its own drawn extent and use centre distance only to
    * break ties between overlapping bodies.
    */
-  const nearestCreature = (wx: number, wy: number, slack: number): number => {
-    const frame = latestFrame.current;
-    if (frame === null) return -1;
+  const nearestCreature = (wx: number, wy: number, slack: number): number | null => {
+    // Hit-test what is on screen (the blended frame), not the newest frame behind it.
+    const frame = shownFrame.current ?? latestFrame.current;
+    if (frame === null) return null;
     const c = frame.creatures;
     let best = -1;
     let bestD2 = Number.POSITIVE_INFINITY;
@@ -278,7 +308,7 @@ export function SimCanvas(): React.ReactElement {
         best = i;
       }
     }
-    return best;
+    return best >= 0 ? (c.ids[best] as number) : null;
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>): void => {
@@ -304,13 +334,13 @@ export function SimCanvas(): React.ReactElement {
 
     switch (store.tool) {
       case "inspect": {
-        const i = nearestCreature(wx, wy, hitRadius);
-        if (i >= 0) store.inspect(frame.creatures.ids[i] as number);
+        const id = nearestCreature(wx, wy, hitRadius);
+        if (id !== null) store.inspect(id);
         break;
       }
       case "delete": {
-        const i = nearestCreature(wx, wy, hitRadius);
-        if (i >= 0) store.remove(frame.creatures.ids[i] as number);
+        const id = nearestCreature(wx, wy, hitRadius);
+        if (id !== null) store.remove(id);
         break;
       }
       case "spawn": {

@@ -65,12 +65,13 @@ export function terrainPixel(biome: number, water: number): [number, number, num
  * hairline seams where neighbouring rects meet at fractional screen coordinates.
  */
 interface TerrainLayer {
-  frame: RenderFrame | null;
+  // Keyed on the water grid, not the frame: an interpolated frame shares its source's grids.
+  water: Float32Array | null;
   canvas: OffscreenCanvas | HTMLCanvasElement | null;
   pixels: ImageData | null;
 }
 
-const terrainLayer: TerrainLayer = { frame: null, canvas: null, pixels: null };
+const terrainLayer: TerrainLayer = { water: null, canvas: null, pixels: null };
 
 function makeLayerCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement | null {
   if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h);
@@ -84,7 +85,7 @@ function makeLayerCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElem
 function terrainBitmap(frame: RenderFrame): OffscreenCanvas | HTMLCanvasElement | null {
   const { gridCols, gridRows, biome, water } = frame;
   const layer = terrainLayer;
-  if (layer.frame === frame) return layer.canvas;
+  if (layer.water === water) return layer.canvas;
   if (
     layer.canvas === null ||
     layer.canvas.width !== gridCols ||
@@ -111,7 +112,7 @@ function terrainBitmap(frame: RenderFrame): OffscreenCanvas | HTMLCanvasElement 
     data[o + 3] = px[3];
   }
   lctx.putImageData(layer.pixels, 0, 0);
-  layer.frame = frame;
+  layer.water = water;
   return layer.canvas;
 }
 
