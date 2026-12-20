@@ -13,9 +13,10 @@
  */
 
 import { useLabStore } from "@store/useLabStore";
-import { useSimStore } from "@store/useSimStore";
+import { latestFrame, useSimStore } from "@store/useSimStore";
 import { useEffect, useRef, useState } from "react";
 import { formatParam, PARAMS, type ParamDef } from "./params";
+import { savePhoto } from "./photo";
 import { shareParamsFor, shareUrl } from "./share";
 
 function ParamSlider({ def, locked }: { def: ParamDef; locked: boolean }): React.ReactElement {
@@ -284,6 +285,14 @@ export function ControlPanel(): React.ReactElement {
           title="load a .viv.gz world file"
         >
           import
+        </button>
+        <button
+          type="button"
+          onClick={() => void savePhoto(latestFrame.current?.tick ?? 0)}
+          className="ctl flex-1 px-2 py-1 text-[11px]"
+          title="save what the world looks like right now as a PNG (P)"
+        >
+          photo
         </button>
         <input
           ref={fileRef}

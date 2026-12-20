@@ -1456,7 +1456,8 @@ efficiently.
   line is dimmed (the frame carries each creature's lineage root) until Esc or a world
   swap clears it.
 - **Keyboard first.** Space play/pause, → step (shift: 100), 1–4 speed, i/s/x/[/] tools,
-  g science mode, l laboratory, h panels, ? help, Esc to clear. Shortcuts are listed in the
+  g science mode, l laboratory, h panels, p photo (the canvas as a PNG), ? help, Esc to
+  clear. Shortcuts are listed in the
   legend and ignored while typing or adjusting a slider.
 - **Small screens.** The side panels can be hidden (`h`), and start hidden below 768 px
   wide; the inspector still opens when a creature is selected.

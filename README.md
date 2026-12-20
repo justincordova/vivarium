@@ -15,7 +15,7 @@ and a short report tells you which bloodlines rose and fell while you were gone.
   live until the creature dies. Follow it with the camera.
 - **Read the chronicle.** The event feed narrates booms, collapses, new homes and
   extinctions in plain language. Click an entry to find and follow a living member of that
-  bloodline.
+  bloodline; the rest of the world dims so the whole line stands out.
 - **Intervene.** Spawn, delete, edit genes, add or drain water, and change world
   settings such as mutation rate or plant growth. In **terrarium mode** those powers cost
   influence, which refills slowly.
@@ -24,10 +24,10 @@ and a short report tells you which bloodlines rose and fell while you were gone.
   survival. If you like the result you can keep the changed world.
 - **Share.** A fresh world is fully described by its seed and settings, so a link
   reproduces it exactly. Any world, evolved or hand-edited, can be exported to a file and
-  imported elsewhere.
+  imported elsewhere. The **photo** button (`p`) saves the current view as a PNG.
 
 Press `?` in the app for the legend and keyboard shortcuts (space to pause, arrows to step,
-`1`–`4` for speed, `l` for the laboratory, `h` to hide panels).
+`1`–`4` for speed, `l` for the laboratory, `h` to hide panels, `p` for a photo).
 
 ## Running it
 

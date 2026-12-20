@@ -28,6 +28,7 @@ import { appearance } from "@render/palette";
 import { latestFrame, useSimStore } from "@store/useSimStore";
 import type { RenderFrame } from "@worker/protocol";
 import { useEffect, useRef, useState } from "react";
+import { registerWorldCanvas } from "./photo";
 
 /** Pixels the pointer must move before a press counts as a drag (not a click). A little
  * generous so a quick tap with minor jitter still spawns/inspects on the first try. */
@@ -210,8 +211,10 @@ export function SimCanvas(): React.ReactElement {
       camRef.current = zoomAt(cam, factor, e.clientX - rect.left, e.clientY - rect.top);
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
+    registerWorldCanvas(canvas);
 
     return () => {
+      registerWorldCanvas(null);
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("resize", fitCanvas);

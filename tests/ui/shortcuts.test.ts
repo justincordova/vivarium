@@ -47,6 +47,12 @@ describe("resolveShortcut", () => {
     expect(resolveShortcut({ key: "H" })).toEqual({ kind: "panels" });
   });
 
+  it("maps p onto saving a photo", () => {
+    expect(resolveShortcut({ key: "p" })).toEqual({ kind: "photo" });
+    expect(resolveShortcut({ key: "P" })).toEqual({ kind: "photo" });
+    expect(resolveShortcut({ key: "p", metaKey: true })).toBeNull();
+  });
+
   it("ignores unbound keys", () => {
     expect(resolveShortcut({ key: "q" })).toBeNull();
     expect(resolveShortcut({ key: "Enter" })).toBeNull();
@@ -54,7 +60,23 @@ describe("resolveShortcut", () => {
 
   it("documents every binding it resolves", () => {
     const text = SHORTCUT_HELP.map((r) => r.keys).join(" ");
-    for (const k of ["space", "→", "1", "4", "i", "s", "x", "[", "]", "esc", "g", "l", "?"]) {
+    for (const k of [
+      "space",
+      "→",
+      "1",
+      "4",
+      "i",
+      "s",
+      "x",
+      "[",
+      "]",
+      "esc",
+      "g",
+      "l",
+      "h",
+      "p",
+      "?",
+    ]) {
       expect(text).toContain(k);
     }
   });

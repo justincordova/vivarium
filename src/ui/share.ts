@@ -190,11 +190,18 @@ function isSaveBlob(value: unknown): value is SaveBlob {
 /** Trigger a browser download of a gzipped `SaveBlob` as `vivarium-<tick>.viv.gz`. */
 export async function exportWorld(blob: SaveBlob): Promise<void> {
   const bytes = await gzip(JSON.stringify(blob));
-  const file = new Blob([bytes], { type: "application/gzip" });
+  downloadFile(
+    new Blob([bytes], { type: "application/gzip" }),
+    `vivarium-${blob.tick ?? 0}.viv.gz`,
+  );
+}
+
+/** Hand a file to the browser as a download named `name`. */
+export function downloadFile(file: Blob, name: string): void {
   const url = URL.createObjectURL(file);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `vivarium-${blob.tick ?? 0}.viv.gz`;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   // Defer cleanup past the current tick: a synthetic anchor click starts the download

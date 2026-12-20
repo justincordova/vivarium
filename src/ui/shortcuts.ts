@@ -8,8 +8,9 @@
  */
 
 import { useLabStore } from "@store/useLabStore";
-import { type Speed, type Tool, useSimStore } from "@store/useSimStore";
+import { latestFrame, type Speed, type Tool, useSimStore } from "@store/useSimStore";
 import { useEffect } from "react";
+import { savePhoto } from "./photo";
 
 export type ShortcutAction =
   | { kind: "toggle" }
@@ -20,7 +21,8 @@ export type ShortcutAction =
   | { kind: "help" }
   | { kind: "science" }
   | { kind: "lab" }
-  | { kind: "panels" };
+  | { kind: "panels" }
+  | { kind: "photo" };
 
 /** The subset of a KeyboardEvent the resolver reads — lets tests pass plain objects. */
 export interface KeyLike {
@@ -51,6 +53,7 @@ export const SHORTCUT_HELP: ReadonlyArray<{ keys: string; does: string }> = [
   { keys: "g", does: "toggle science mode" },
   { keys: "l", does: "open / close the laboratory" },
   { keys: "h", does: "hide / show the side panels" },
+  { keys: "p", does: "save a photo of the world (PNG)" },
   { keys: "?", does: "this legend" },
 ];
 
@@ -74,6 +77,9 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     case "h":
     case "H":
       return { kind: "panels" };
+    case "p":
+    case "P":
+      return { kind: "photo" };
   }
   const speed = SPEED_KEYS[e.key];
   if (speed !== undefined) return { kind: "speed", speed };
@@ -166,6 +172,9 @@ export function useShortcuts(
         }
         case "panels":
           s.setPanelsOpen(!s.panelsOpen);
+          break;
+        case "photo":
+          void savePhoto(latestFrame.current?.tick ?? 0);
           break;
       }
     };
