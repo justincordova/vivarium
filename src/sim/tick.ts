@@ -24,6 +24,7 @@ import {
   CellCursor,
   type Compartment,
   cellCompartment,
+  EnergyCursor,
   fieldCompartment,
   toQuantum,
   transfer,
@@ -1160,10 +1161,19 @@ function resolveRemovals(world: World, reservoir: Compartment, t: Config["tunabl
 
 function resolvePlants(world: World, _reservoir: Compartment): void {
   const t = world.config.tunables;
-  const ordered = world.plants.slice().sort((a, b) => a.id - b.id);
+  // Plants are almost always already in id order (seeds are appended with fresh ids and
+  // removals keep order); sort only a copy that isn't.
+  const ordered = idsAscending(world.plants)
+    ? world.plants
+    : world.plants.slice().sort((a, b) => a.id - b.id);
+  const plantCount = ordered.length;
   const newSeeds: Plant[] = [];
-  for (let i = 0; i < ordered.length; i++) {
+  const lightCell = new CellCursor(world.fields.light);
+  const fertilityCell = new CellCursor(world.fields.fertility);
+  const plantEnergy = new EnergyCursor(ordered[0] ?? { energy: 0 });
+  for (let i = 0; i < plantCount; i++) {
     const p = ordered[i] as Plant;
+    plantEnergy.target = p;
     p.age++;
     const cell = cellIndexOf(world.config, p.x, p.y);
     const light = world.fields.light[cell] as number;
@@ -1180,18 +1190,12 @@ function resolvePlants(world: World, _reservoir: Compartment): void {
       const grow = Math.min(toQuantum(t.PLANT_GROWTH_MAX * biomeGrowth), headroom);
       if (grow > 0) {
         // Draw from light then fertility (headroom-limited); gain exactly equals draw.
-        const fromLight = transferUpTo(
-          cellCompartment(world.fields.light, cell),
-          fieldCompartment(p, "energy"),
-          grow,
-        );
+        lightCell.index = cell;
+        const fromLight = transferUpTo(lightCell, plantEnergy, grow);
         const remaining = grow - fromLight;
         if (remaining > 0) {
-          transferUpTo(
-            cellCompartment(world.fields.fertility, cell),
-            fieldCompartment(p, "energy"),
-            remaining,
-          );
+          fertilityCell.index = cell;
+          transferUpTo(fertilityCell, plantEnergy, remaining);
         }
       }
     }
@@ -1199,7 +1203,7 @@ function resolvePlants(world: World, _reservoir: Compartment): void {
     // the plant population is already saturated (a soft carrying-capacity cap that
     // keeps the sim tractable and bounds monoculture; Phase-0 provisional).
     const plantCap = world.config.gridCols * world.config.gridRows * t.PLANT_CAP_PER_CELL;
-    const saturated = ordered.length + newSeeds.length >= plantCap;
+    const saturated = plantCount + newSeeds.length >= plantCap;
     const seedCost = toQuantum(expressTrait(p.genome.seedInvestment));
     if (!saturated && p.energy > seedCost * 2 && seedCost > 0) {
       const seedGenome = plantSeed(p.genome, world.rng.mutation, t);
@@ -1215,7 +1219,7 @@ function resolvePlants(world: World, _reservoir: Compartment): void {
         age: 0,
         genome: seedGenome,
       };
-      transfer(fieldCompartment(p, "energy"), fieldCompartment(seed, "energy"), seedCost);
+      transfer(plantEnergy, fieldCompartment(seed, "energy"), seedCost);
       newSeeds.push(seed);
     }
   }

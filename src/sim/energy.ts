@@ -58,6 +58,21 @@ export class CellCursor implements Compartment {
 }
 
 /**
+ * A reusable `energy`-field compartment whose `target` the caller moves along — the
+ * per-plant counterpart of `CellCursor` for the plant pass, which touches every plant
+ * every tick. Same contract as `fieldCompartment(target, "energy")`.
+ */
+export class EnergyCursor implements Compartment {
+  constructor(public target: { energy: number }) {}
+  get(): number {
+    return this.target.energy;
+  }
+  add(delta: number): void {
+    this.target.energy = this.target.energy + delta;
+  }
+}
+
+/**
  * Move exactly `qty` integer quanta from `from` to `to`. **This is the only
  * sanctioned way to move energy or water.** Guards:
  *  - `qty` must be a non-negative integer (a non-integer or negative amount is a
