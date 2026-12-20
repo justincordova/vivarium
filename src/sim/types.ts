@@ -533,6 +533,22 @@ export interface World {
    * it; spending happens in `worker/commands.ts`, which owns the god-powers.
    */
   influence: number;
+  /**
+   * Where this world came from: the seed and config `createWorld` was called with, and
+   * whether anything has since been changed by hand (a god-power or a live setting).
+   * Pure metadata — `tick()` never reads it. It is what lets the UI show the true seed
+   * and build an honest share link for a world that was resumed, imported or
+   * cold-opened. `null` for a world saved before origins were recorded.
+   */
+  origin: WorldOrigin | null;
+}
+
+export interface WorldOrigin {
+  seed: number;
+  /** A private copy of the config at creation (live tunable edits do not touch it). */
+  config: Config;
+  /** True once the world diverged from what `seed` + `config` alone would produce. */
+  edited: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

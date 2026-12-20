@@ -10,7 +10,7 @@ import { makeConfig } from "@sim/config";
 import { serialize } from "@sim/serialize";
 import { createWorld } from "@sim/world";
 import { describe, expect, it } from "vitest";
-import { encodeHash, importWorld, parseHash } from "../../src/ui/share";
+import { encodeHash, importWorld, parseHash, shareParamsFor } from "../../src/ui/share";
 
 describe("URL hash encode/parse", () => {
   it("roundtrips a seed", () => {
@@ -114,4 +114,29 @@ describe("gzip file import", () => {
     expect(file.size).toBeLessThan(1024 * 1024);
     await expect(importWorld(file)).rejects.toThrow(/too large/);
   }, 120_000);
+});
+
+describe("shareParamsFor", () => {
+  const origin = (seed: number, config = makeConfig({})) => ({ seed, config, edited: false });
+
+  it("shares a default world as just its seed", () => {
+    expect(shareParamsFor(origin(12))).toEqual({ seed: 12 });
+  });
+
+  it("carries only the tunables that differ from the default", () => {
+    const params = shareParamsFor(origin(3, makeConfig({ tunables: { MUT_GLOBAL: 2.5 } })));
+    expect(params).toEqual({ seed: 3, tunables: { MUT_GLOBAL: 2.5 } });
+    // …and the link it encodes recreates that origin.
+    expect(parseHash(encodeHash(params ?? { seed: 0 }))).toEqual(params);
+  });
+
+  it("refuses a world with no origin or a non-default world shape", () => {
+    expect(shareParamsFor(null)).toBeNull();
+    expect(shareParamsFor(origin(1, makeConfig({ worldWidth: 123 })))).toBeNull();
+    const table = makeConfig({});
+    const sigma = table.tunables.TRAIT_MUT_SIGMA as unknown as Record<string, number>;
+    const gene = Object.keys(sigma)[0] ?? "";
+    sigma[gene] = (sigma[gene] ?? 0) + 1;
+    expect(shareParamsFor(origin(1, table))).toBeNull();
+  });
 });

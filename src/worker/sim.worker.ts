@@ -19,7 +19,7 @@ import type { Config, LineageEvent, World } from "@sim/types";
 import { createWorld } from "@sim/world";
 import { runCatchup, ticksOwed } from "./catchup";
 import { applyDelete, applyEditGenome, applyPaint, applySetParam, applySpawn } from "./commands";
-import { buildRenderFrame, buildStats, frameTransferables } from "./frame";
+import { buildRenderFrame, buildStats, frameTransferables, numericTunables } from "./frame";
 import { Autosaver, idbStore, loadNewest, type Meta } from "./persistence";
 import type { Command, Event } from "./protocol";
 
@@ -29,6 +29,8 @@ const STATS_INTERVAL = 100;
 const MAX_STEP_TICKS = 10_000;
 /** Most ticks per scheduled frame (the UI's fastest speed is 8). */
 const MAX_TICKS_PER_FRAME = 64;
+/** How often (in ticks) the watched creature's card is refreshed while the world runs. */
+const WATCH_INTERVAL = 10;
 /** Real-time autosave cadence, ms (wall-clock, independent of MS_PER_TICK/speed). */
 const AUTOSAVE_INTERVAL_MS = 30_000;
 
@@ -52,6 +54,8 @@ let catchupEnabled = true;
  * rather than stomping the newer world/autosaver.
  */
 let bootGen = 0;
+/** The creature the inspector is showing, kept fresh by `postWatched`; null when none. */
+let watchedId: number | null = null;
 
 function post(msg: Event, transfer?: ArrayBuffer[]): void {
   // `self.postMessage` in a worker; the transfer list donates buffers (zero-copy).
@@ -67,6 +71,38 @@ function emitFrame(): void {
 function emitStats(): void {
   if (world === null) return;
   post({ t: "stats", stats: buildStats(world) });
+}
+
+/**
+ * Send the watched creature's current state, or — if it has left the world — say so once
+ * and stop watching. Without this the card froze at the click and kept describing a
+ * creature that had long since moved on or died.
+ */
+function postWatched(): void {
+  if (world === null || watchedId === null) return;
+  const id = watchedId;
+  const c = world.creatures.find((cr) => cr.id === id);
+  if (c !== undefined) {
+    post({ t: "creature", data: c });
+  } else {
+    watchedId = null;
+    post({ t: "creatureGone", id, tick: world.tick });
+  }
+}
+
+/** Tell the UI which world is running: its origin and current numeric tunables. */
+function emitWorld(): void {
+  if (world === null) return;
+  post({ t: "world", origin: world.origin, tunables: numericTunables(world) });
+}
+
+/**
+ * A god-power or a setting changed the world: it no longer follows from its seed alone.
+ * Re-announce it so the UI can drop the share link and show the edited badge.
+ */
+function markEdited(w: World): void {
+  if (w.origin !== null) w.origin.edited = true;
+  emitWorld();
 }
 
 /**
@@ -86,6 +122,7 @@ function step(): void {
   }
   emitFrame();
   if (world.tick % STATS_INTERVAL < ticksPerFrame) emitStats();
+  if (world.tick % WATCH_INTERVAL < ticksPerFrame) postWatched();
 
   // Floor the delay at 1ms so a pathological `MS_PER_TICK` (≤0, NaN — reachable via a
   // hand-crafted `t.MS_PER_TICK=` share URL flowing into the serialized config) cannot
@@ -147,6 +184,7 @@ function stop(): void {
 
 function init(seed: number, config: Config): void {
   bootGen++; // supersede any in-flight async boot
+  watchedId = null;
   stop();
   stopAutosave();
   autosaver = new Autosaver(idbStore, null);
@@ -156,6 +194,7 @@ function init(seed: number, config: Config): void {
   world = createWorld(seed, config);
   recordHistory(world);
   // Emit an initial frame + stats so the UI paints the cold world before play.
+  emitWorld();
   emitFrame();
   emitStats();
   startAutosave();
@@ -201,6 +240,7 @@ function loadSave(blob: SaveBlob): void {
     return;
   }
   bootGen++; // supersede any in-flight async boot
+  watchedId = null;
   stop();
   stopAutosave();
   world = next;
@@ -212,6 +252,7 @@ function loadSave(blob: SaveBlob): void {
   // HISTORY_SAMPLE_INTERVAL. The peer `boot` deserialize paths likewise omit it; only
   // `init`'s createWorld+recordHistory is a genuine first sample (tick 0).
   autosaver = new Autosaver(idbStore, null);
+  emitWorld();
   emitFrame();
   emitStats();
   startAutosave();
@@ -230,6 +271,7 @@ async function boot(
   source: "auto" | "continue" | "cold-open" | "fresh" = "auto",
 ): Promise<void> {
   const gen = ++bootGen;
+  watchedId = null;
   stop();
   stopAutosave();
   // "fresh"/"cold-open" explicitly bypass the saved world (the landing screen chose a
@@ -343,6 +385,7 @@ async function boot(
   }
 
   // First live frame + stats, then signal the UI it may reveal the world.
+  emitWorld();
   emitFrame();
   emitStats();
   post({ t: "ready" });
@@ -402,6 +445,7 @@ function stepTicks(n: number): void {
   if (!advance(world, count)) return;
   emitFrame();
   emitStats();
+  postWatched();
 }
 
 /**
@@ -509,12 +553,10 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       ticksPerFrame = Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_TICKS_PER_FRAME) : 1;
       break;
     }
-    case "inspect": {
-      if (world === null) break;
-      const c = world.creatures.find((cr) => cr.id === cmd.id);
-      if (c !== undefined) post({ t: "creature", data: c });
+    case "inspect":
+      watchedId = cmd.id;
+      postWatched();
       break;
-    }
     case "snapshot":
       if (world !== null) post({ t: "snapshot", world: serialize(world) });
       break;
@@ -527,10 +569,11 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       const id = applySpawn(world, cmd.spec);
       if (id < 0) break; // rejected spec (non-finite field) — nothing spawned, no charge
       spend(world, C.INFLUENCE_COST_SPAWN);
-      // Reply with the new creature so the UI can auto-inspect it — otherwise a fresh
-      // spawn can die before the visitor manages to click it (UI overhaul spawn fix).
-      const c = world.creatures.find((cr) => cr.id === id);
-      if (c !== undefined) post({ t: "creature", data: c });
+      markEdited(world);
+      // Watch the new creature so the UI auto-inspects it — otherwise a fresh spawn can
+      // die before the visitor manages to click it (UI overhaul spawn fix).
+      watchedId = id;
+      postWatched();
       repaintIfPaused();
       break;
     }
@@ -540,14 +583,16 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       // frame up to `ticksPerFrame` ticks stale, and deaths fire nearly every tick.
       if (applyDelete(world, cmd.id)) {
         spend(world, C.INFLUENCE_COST_DELETE);
+        markEdited(world);
+        if (cmd.id === watchedId) postWatched();
         repaintIfPaused();
       }
       break;
     case "editGenome":
       if (world !== null && applyEditGenome(world, cmd.id, cmd.patch)) {
-        // Reply with the updated creature so an open inspector refreshes.
-        const c = world.creatures.find((cr) => cr.id === cmd.id);
-        if (c !== undefined) post({ t: "creature", data: c });
+        markEdited(world);
+        // Refresh an open inspector immediately rather than on the next watch cadence.
+        if (cmd.id === watchedId) postWatched();
         repaintIfPaused();
       }
       break;
@@ -557,6 +602,7 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       // flood with a dry ring moves nothing, and 40 influence is ~1000 ticks of refill.
       if (applyPaint(world, cmd.field, cmd.cell, cmd.delta, cmd.brush)) {
         spend(world, C.INFLUENCE_COST_PAINT);
+        markEdited(world);
         repaintIfPaused();
       }
       break;
@@ -565,7 +611,10 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       repaintIfPaused();
       break;
     case "setParam":
-      if (world !== null && applySetParam(world, cmd.key, cmd.value)) repaintIfPaused();
+      if (world !== null && applySetParam(world, cmd.key, cmd.value)) {
+        markEdited(world);
+        repaintIfPaused();
+      }
       break;
   }
 };

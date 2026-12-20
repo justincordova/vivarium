@@ -534,3 +534,12 @@ export function buildStats(world: World): StatsPayload {
     score: rankScore(h, h.survivalTicks),
   };
 }
+
+/** The world's numeric tunables (the sliders' values); per-gene tables are omitted. */
+export function numericTunables(world: World): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(world.config.tunables)) {
+    if (typeof value === "number") out[key] = value;
+  }
+  return out;
+}

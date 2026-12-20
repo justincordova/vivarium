@@ -4,20 +4,52 @@
  * Opens over the LIVE world (App keeps <SimCanvas/> mounted, only lightly dimmed): the
  * world is the hero. This lays a cinematic top/bottom vignette for legibility, then a
  * centered title, one evocative line, and stacked actions — the grammar of a game title,
- * not a product page. Actions are simple: "New world" enters the pre-evolved, living
- * world; "Resume" appears only when a save exists.
+ * not a product page. Actions are simple: "Enter" opens the pre-evolved, living world.
+ * With a save, "Resume" leads and starting over takes a second, explicit click (a new
+ * world overwrites the save). A shared link that would replace a save is offered here
+ * instead of being opened silently.
  *
  * Chrome only: reads the store and calls `bootWorld(source)`; runs no sim logic.
  */
 
 import { useSimStore } from "@store/useSimStore";
+import { useState } from "react";
 
 export function Landing(): React.ReactElement | null {
   const phase = useSimStore((s) => s.phase);
   const hasSave = useSimStore((s) => s.hasSave);
   const saveIsStale = useSimStore((s) => s.saveIsStale);
+  const sharedLink = useSimStore((s) => s.sharedLink);
   const bootWorld = useSimStore((s) => s.bootWorld);
+  const [confirmNew, setConfirmNew] = useState(false);
   if (phase !== "landing") return null;
+
+  // A stale save is the one measured to stall, so "new world" leads there; otherwise the
+  // visitor's own world does.
+  const resumeFirst = hasSave && !saveIsStale && sharedLink === null;
+  const newWorld = (
+    <button
+      key="new"
+      type="button"
+      onClick={() => {
+        if (hasSave && !confirmNew) setConfirmNew(true);
+        else bootWorld("cold-open");
+      }}
+      className={`${resumeFirst || sharedLink !== null ? "btn-ghost py-3" : "btn-accent py-3.5"} min-w-[16rem] px-8 text-base tracking-wide`}
+    >
+      {!hasSave ? "Enter" : confirmNew ? "Replace your saved world?" : "New world"}
+    </button>
+  );
+  const resume = hasSave && (
+    <button
+      key="resume"
+      type="button"
+      onClick={() => bootWorld("continue")}
+      className={`${resumeFirst ? "btn-accent py-3.5" : "btn-ghost py-3"} min-w-[16rem] px-8 text-base tracking-wide`}
+    >
+      Resume your world
+    </button>
+  );
 
   return (
     <div className="absolute inset-0 z-40 overflow-hidden">
@@ -63,22 +95,24 @@ export function Landing(): React.ReactElement | null {
         </p>
 
         <div className="mt-10 flex flex-col items-center gap-3">
-          <button
-            type="button"
-            onClick={() => bootWorld("cold-open")}
-            className="btn-accent min-w-[16rem] px-8 py-3.5 text-base tracking-wide"
-          >
-            {hasSave ? "New world" : "Enter"}
-          </button>
-          {hasSave && (
-            <button
-              type="button"
-              onClick={() => bootWorld("continue")}
-              className="btn-ghost min-w-[16rem] px-8 py-3 text-base tracking-wide"
-            >
-              Resume your world
-            </button>
+          {sharedLink !== null && (
+            <>
+              <button
+                type="button"
+                onClick={() => bootWorld("shared")}
+                className="btn-accent min-w-[16rem] px-8 py-3.5 text-base tracking-wide"
+              >
+                Open the shared world
+              </button>
+              {hasSave && (
+                <p className="max-w-[19rem] text-[12px] leading-relaxed text-[var(--fg-mute)]">
+                  Someone sent you world seed {sharedLink.seed}. Opening it replaces your saved
+                  world.
+                </p>
+              )}
+            </>
           )}
+          {resumeFirst ? [resume, newWorld] : [newWorld, resume]}
           {/* A saved world keeps the size it was created at (resizing a live world would
               teleport every creature), and worlds from before the rebalance are the ones
               measured to stall and collapse. Say so plainly and let them choose — do not

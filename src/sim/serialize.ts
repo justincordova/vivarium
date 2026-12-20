@@ -34,6 +34,7 @@ import {
   type Terrain,
   type Tunables,
   type World,
+  type WorldOrigin,
 } from "./types";
 
 /**
@@ -80,6 +81,8 @@ export interface SaveBlob {
   lastSavedRealTime: number;
   /** Terrarium stewardship budget (v6). Optional: a pre-v6 blob loads with a full one. */
   influence?: number;
+  /** Where the world came from (seed + creation config). Optional: absent → `null`. */
+  origin?: WorldOrigin | null;
 }
 
 interface SerCreature {
@@ -180,7 +183,9 @@ function serPlantGenome(g: PlantGenome): Record<string, [number, number]> {
 export function serialize(world: World): SaveBlob {
   return {
     version: SAVE_VERSION,
-    config: world.config,
+    // Copied: the live config is mutated in place by `setParam`, so a blob holding a
+    // reference would change after it was taken.
+    config: structuredClone(world.config),
     tick: world.tick,
     solarReservoir: world.solarReservoir,
     nextId: world.nextId,
@@ -235,6 +240,7 @@ export function serialize(world: World): SaveBlob {
     },
     lastSavedRealTime: world.lastSavedRealTime,
     influence: world.influence,
+    origin: world.origin === null ? null : structuredClone(world.origin),
   };
 }
 
@@ -538,6 +544,20 @@ function reconcileTunables(loaded: Tunables | undefined): Tunables {
   return sanitizeTunables(out);
 }
 
+/**
+ * A saved origin, or `null` if absent or malformed. Origins are optional metadata
+ * (no `SAVE_VERSION` bump): a blob from before they existed loads with `null`.
+ */
+function deOrigin(o: unknown): WorldOrigin | null {
+  if (typeof o !== "object" || o === null) return null;
+  const { seed, config, edited } = o as Partial<WorldOrigin>;
+  if (typeof seed !== "number" || !Number.isFinite(seed)) return null;
+  if (typeof config !== "object" || config === null) return null;
+  const copy = structuredClone(config);
+  copy.tunables = reconcileTunables(copy.tunables);
+  return { seed, config: copy, edited: edited === true };
+}
+
 export function deserialize(data: SaveBlob): World {
   const blob = migrate(data);
   // Deep-copy `config` so two `deserialize` calls on one blob never alias it. Nested
@@ -649,5 +669,6 @@ export function deserialize(data: SaveBlob): World {
     lastSavedRealTime: blob.lastSavedRealTime ?? 0,
     // Absent in a pre-v6 blob → a full budget (migrateV5toV6 only bumps the version).
     influence: blob.influence ?? INFLUENCE_MAX,
+    origin: deOrigin(blob.origin),
   };
 }

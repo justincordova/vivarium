@@ -123,18 +123,27 @@ function Hud(): React.ReactElement {
   );
 }
 
-function DetachedBadge(): React.ReactElement | null {
+/**
+ * Bottom-left world label: which world this is (its creation seed, or "evolved world" for
+ * a save that predates recorded origins) and, once it has been changed by hand, a marker
+ * saying so. Reads the worker-reported origin, never the seed box — that holds the seed
+ * for the NEXT new world and may not match the one running.
+ */
+function WorldLabel(): React.ReactElement {
+  const origin = useSimStore((s) => s.origin);
   const detached = useSimStore((s) => s.detached);
-  if (!detached) return null;
   return (
-    <div
-      className="panel absolute bottom-4 left-1/2 flex max-w-xs -translate-x-1/2 items-center gap-2 px-3 py-1.5"
-      title="You've changed this world by hand (a slider, an edit, or a spawn). Your changes are saved and the world keeps running — but a share link now only reproduces the original starting point, not what you've made. Export the world to a file to keep this exact state."
-    >
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-2)]" />
-      <span className="text-[10px] uppercase tracking-widest text-[var(--fg-dim)]">
-        your world — hand-edited
-      </span>
+    <div className="tabular pointer-events-none absolute bottom-4 left-4 flex items-center gap-2 text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
+      <span>vivarium · {origin === null ? "evolved world" : `seed ${origin.seed}`}</span>
+      {detached && (
+        <span
+          className="pointer-events-auto flex cursor-help items-center gap-1.5 text-[var(--fg-dim)]"
+          title="You've changed this world by hand (a slider, an edit, or a spawn). Your changes are saved and the world keeps running — but a share link now only reproduces the original starting point, not what you've made. Export the world to a file to keep this exact state."
+        >
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-2)]" />
+          hand-edited
+        </span>
+      )}
     </div>
   );
 }
@@ -149,7 +158,7 @@ function DetachedBadge(): React.ReactElement | null {
 function ExtinctionOverlay(): React.ReactElement | null {
   const stats = useSimStore((s) => s.stats);
   const popHistory = useSimStore((s) => s.popHistory);
-  const seed = useSimStore((s) => s.seed);
+  const seed = useSimStore((s) => s.origin?.seed ?? s.seed);
   const setSeed = useSimStore((s) => s.setSeed);
   const reinit = useSimStore((s) => s.reinit);
   const play = useSimStore((s) => s.play);
@@ -392,7 +401,6 @@ function PersistErrorBadge(): React.ReactElement | null {
 }
 
 export function App(): React.ReactElement {
-  const seed = useSimStore((s) => s.seed);
   const phase = useSimStore((s) => s.phase);
   const scienceMode = useSimStore((s) => s.scienceMode);
   // Boot the worker once. What happens next depends on entry policy: a shared-URL link
@@ -452,11 +460,8 @@ export function App(): React.ReactElement {
 
           <Timeline />
           <ExtinctionOverlay />
-          <DetachedBadge />
           <PersistErrorBadge />
-          <div className="tabular pointer-events-none absolute bottom-4 left-4 text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
-            vivarium · seed {seed}
-          </div>
+          <WorldLabel />
           <OnboardingCaptions />
         </>
       )}

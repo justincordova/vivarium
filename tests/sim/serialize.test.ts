@@ -390,3 +390,39 @@ describe("serialize — full-blob roundtrip and corrupt-save hardening", () => {
     expect(() => deserialize(blob)).toThrow(/corrupt save/);
   });
 });
+
+describe("serialize — world origin", () => {
+  it("records the creation seed and a private copy of the config", () => {
+    const config = makeConfig({ tunables: { MUT_GLOBAL: 2 } });
+    const w = createWorld(9, config);
+    expect(w.origin?.seed).toBe(9);
+    expect(w.origin?.edited).toBe(false);
+    // A live tunable edit must not rewrite where the world came from.
+    w.config.tunables.MUT_GLOBAL = 4;
+    expect(w.origin?.config.tunables.MUT_GLOBAL).toBe(2);
+  });
+
+  it("survives a roundtrip, including the edited flag", () => {
+    const w = createWorld(5, makeConfig({}));
+    if (w.origin) w.origin.edited = true;
+    const back = deserialize(JSON.parse(JSON.stringify(serialize(w))));
+    expect(back.origin?.seed).toBe(5);
+    expect(back.origin?.edited).toBe(true);
+    expect(back.origin?.config).toEqual(w.origin?.config);
+  });
+
+  it("loads as null when absent or malformed", () => {
+    const blob = JSON.parse(JSON.stringify(serialize(createWorld(5, makeConfig({})))));
+    delete blob.origin;
+    expect(deserialize(blob).origin).toBeNull();
+    blob.origin = { seed: "five", config: {} };
+    expect(deserialize(blob).origin).toBeNull();
+  });
+
+  it("snapshots the config instead of sharing it with the live world", () => {
+    const w = createWorld(5, makeConfig({}));
+    const blob = serialize(w);
+    w.config.tunables.MUT_GLOBAL = 3;
+    expect(blob.config.tunables.MUT_GLOBAL).not.toBe(3);
+  });
+});

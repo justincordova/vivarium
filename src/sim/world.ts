@@ -385,6 +385,7 @@ export function createWorld(seed: number, config: Config): World {
     lastSavedRealTime: 0,
     // Terrarium: a new world starts with a full stewardship budget.
     influence: C.INFLUENCE_MAX,
+    origin: { seed, config: structuredClone(config), edited: false },
   };
 
   const reservoir = fieldCompartment(world, "solarReservoir");

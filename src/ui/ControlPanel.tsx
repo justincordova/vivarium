@@ -13,8 +13,8 @@
  */
 
 import { useSimStore } from "@store/useSimStore";
-import { useRef, useState } from "react";
-import { shareUrl } from "./share";
+import { useEffect, useRef, useState } from "react";
+import { shareParamsFor, shareUrl } from "./share";
 
 /** A live-editable tunable: key, label, range, default, and value formatting. */
 interface SliderDef {
@@ -109,23 +109,32 @@ export function ControlPanel(): React.ReactElement {
   const setScienceMode = useSimStore((s) => s.setScienceMode);
   const terrarium = useSimStore((s) => s.terrarium);
   const setTerrarium = useSimStore((s) => s.setTerrarium);
-  // Only the INITIAL tunables are shareable — see `copyShare`.
-  const initialTunables = useSimStore((s) => s.initialTunables);
+  // The link recreates the world's starting point — see `copyShare`.
+  const origin = useSimStore((s) => s.origin);
   // The worker owns world time; once it is dead the transport cannot do anything.
   const workerCrashed = useSimStore((s) => s.workerCrashed);
   const exportWorld = useSimStore((s) => s.exportWorld);
   const importWorld = useSimStore((s) => s.importWorld);
   const [open, setOpen] = useState(true);
   const [copied, setCopied] = useState(false);
+  // Re-init throws the live world away (and autosave then overwrites it), so it takes a
+  // second click within a few seconds.
+  const [confirmReinit, setConfirmReinit] = useState(false);
+  useEffect(() => {
+    if (!confirmReinit) return;
+    const t = setTimeout(() => setConfirmReinit(false), 3000);
+    return () => clearTimeout(t);
+  }, [confirmReinit]);
+  const share = shareParamsFor(origin);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const copyShare = (): void => {
-    // The URL encodes the INITIAL config — a fresh reproducible world, not the current
-    // evolved snapshot (that travels by export). Read `initialTunables`, NOT `params`:
-    // `params` also holds mid-run slider edits, and the detached badge promises the user
-    // that a share link "only reproduces the original starting point".
-    const tunables = Object.keys(initialTunables).length > 0 ? initialTunables : undefined;
-    const url = shareUrl({ seed, tunables });
+    // The URL encodes the world's ORIGIN — its creation seed + config, a fresh
+    // reproducible world — not the current evolved snapshot (that travels by export) and
+    // not the mid-run slider edits (the detached badge promises a link "only reproduces
+    // the original starting point").
+    if (share === null) return;
+    const url = shareUrl(share);
     const flash = (): void => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
@@ -217,8 +226,21 @@ export function ControlPanel(): React.ReactElement {
           className="field tabular w-14 px-1.5 py-0.5 text-xs"
           aria-label="seed"
         />
-        <button type="button" onClick={reinit} className="ctl flex-1 px-2 py-1 text-[11px]">
-          re-init
+        <button
+          type="button"
+          onClick={() => {
+            if (confirmReinit) {
+              setConfirmReinit(false);
+              reinit();
+            } else {
+              setConfirmReinit(true);
+            }
+          }}
+          disabled={workerCrashed}
+          className={`ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40 ${confirmReinit ? "ctl-active" : ""}`}
+          title="start a new world from this seed (replaces the current one)"
+        >
+          {confirmReinit ? "replace world?" : "new world"}
         </button>
       </div>
 
@@ -281,8 +303,13 @@ export function ControlPanel(): React.ReactElement {
         <button
           type="button"
           onClick={copyShare}
-          className="ctl flex-1 px-2 py-1 text-[11px]"
-          title="copy a shareable link to this world's initial config"
+          disabled={share === null}
+          className="ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40"
+          title={
+            share === null
+              ? "this world has no share link (it predates them or was made with other settings) — use export"
+              : `copy a link that starts this world over from seed ${share.seed}`
+          }
         >
           {copied ? "copied" : "share"}
         </button>

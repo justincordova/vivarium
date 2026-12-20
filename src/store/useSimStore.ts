@@ -13,7 +13,7 @@
 
 import { makeConfig } from "@sim/config";
 import type { SaveBlob } from "@sim/serialize";
-import type { Creature, LineageEvent } from "@sim/types";
+import type { Creature, LineageEvent, WorldOrigin } from "@sim/types";
 import { savedWorldStatus } from "@worker/persistence";
 import type {
   Command,
@@ -30,6 +30,7 @@ import {
   fetchColdOpen,
   importWorld as importWorldFile,
   parseHash,
+  type ShareParams,
 } from "../ui/share";
 
 /** Non-reactive latest render frame, written by the worker message handler, read by
@@ -154,23 +155,37 @@ interface SimState {
   lineageHistory: LineagePoint[];
   /** The founder-lineage roots to plot (the current largest, by population). */
   topLineages: number[];
-  /** The creature returned by the last `inspect`, or null. */
+  /** The watched creature as the worker last reported it, or null. */
   inspected: Creature | null;
+  /**
+   * Set when the watched creature left the world (died or was removed): the tick it was
+   * last missed at. The card stays up as an epilogue, with its last known state.
+   */
+  inspectedGoneAt: number | null;
   /** True once the worker has been created and `init` sent. */
   ready: boolean;
-  /** Live tunable overrides applied via sliders (for UI reflection). */
+  /**
+   * The live world's numeric tunables, as last reported by the worker (the sliders'
+   * values). Updated optimistically by `setParam`, then corrected by the worker's reply.
+   */
   params: Record<string, number>;
   /**
-   * The tunables baked into this world at boot (from a shared `#seed=..&t.KEY=..` link).
-   * Distinct from `params`, which also accumulates mid-run slider edits: this is the
-   * INITIAL config, so it is what a share link may encode. Never written by `setParam`.
+   * Where the live world came from (its seed + creation config), as reported by the
+   * worker; `null` before the first world or for a save from before origins existed. The
+   * share link and the seed label are derived from this, never from the seed input.
    */
-  initialTunables: Record<string, number>;
+  origin: WorldOrigin | null;
   /**
    * True once a god-power/live param change has detached the world from its shareable
-   * URL (the URL encodes only the initial config; SPEC.md Task 3.1). Surfaced in the UI.
+   * URL (the URL encodes only the initial config; SPEC.md Task 3.1). Mirrors
+   * `origin.edited`, so a refused power never sets it.
    */
   detached: boolean;
+  /**
+   * A shared `#seed=..` link that is waiting for the visitor to choose, because opening
+   * it would replace an existing saved world. `null` once chosen (or if there is none).
+   */
+  sharedLink: ShareParams | null;
   /** Active canvas tool. */
   tool: Tool;
   /** Creature id the camera is locked to (follow-cam), or null. */
@@ -236,7 +251,7 @@ interface SimState {
    * Boot the world from a chosen source (landing screen). Sends the `boot` command with
    * the source selector and moves to the "entering" phase; `ready` flips to "live".
    */
-  bootWorld(source: "continue" | "cold-open" | "fresh"): void;
+  bootWorld(source: "continue" | "cold-open" | "fresh" | "shared"): void;
   setParam(key: string, value: number): void;
   editGenome(id: number, patch: GenomePatch): void;
   spawn(spec: SpawnSpec): void;
@@ -261,6 +276,12 @@ let visibilityBound = false;
 function send(cmd: Command): void {
   worker?.postMessage(cmd);
 }
+
+/**
+ * The creature the visitor just closed. A refresh for it may already be in flight when
+ * the card closes; without this it would land and reopen the card.
+ */
+let dismissedId: number | null = null;
 
 /** Pending export: resolved by the next `snapshot` event with the serialized world. */
 let pendingSnapshot: ((blob: SaveBlob) => void) | null = null;
@@ -298,10 +319,12 @@ export const useSimStore = create<SimState>((set, get) => ({
   lineageHistory: [],
   topLineages: [],
   inspected: null,
+  inspectedGoneAt: null,
   ready: false,
   params: {},
-  initialTunables: {},
+  origin: null,
   detached: false,
+  sharedLink: null,
   tool: "inspect",
   followId: null,
   catchup: null,
@@ -343,10 +366,13 @@ export const useSimStore = create<SimState>((set, get) => ({
     send({ t: "step", ticks });
   },
   inspect(id) {
+    dismissedId = null;
     send({ t: "inspect", id });
   },
   clearInspected() {
-    set({ inspected: null });
+    dismissedId = get().inspected?.id ?? null;
+    send({ t: "inspect", id: null });
+    set({ inspected: null, inspectedGoneAt: null });
   },
   setSeed(seed) {
     // Guard against NaN/±Infinity from intermediate input states ("-", "1e") so a
@@ -358,15 +384,13 @@ export const useSimStore = create<SimState>((set, get) => ({
     // Re-create the world on the current seed — a fresh, URL-attached world. The worker's
     // `init` pauses the fresh world (stop()), so reconcile `running` and reset ALL derived
     // series (population + lineage) so the charts don't show the previous world's data.
+    // `origin`/`params`/`detached` follow from the worker's `world` reply.
+    dismissedId = get().inspected?.id ?? null;
     send({ t: "init", seed: get().seed, config: makeConfig({}) });
     set({
       inspected: null,
+      inspectedGoneAt: null,
       followId: null,
-      detached: false,
-      params: {},
-      // `reinit` sends `makeConfig({})` — the new world carries no link tunables, so the
-      // share link must stop advertising the old ones.
-      initialTunables: {},
       // Null `stats` too: it backs the Timeline scrubber and trait histogram. Without
       // this the previous world's whole-run timeline/traits stay on screen until the new
       // (paused) world emits its first stats — which never happens if the user doesn't
@@ -382,14 +406,24 @@ export const useSimStore = create<SimState>((set, get) => ({
     // Move to the boot window immediately (the landing fades; the catch-up overlay may
     // show during "continue"). `ready` from the worker flips us to "live".
     set({ phase: "entering" });
-    const seed = get().seed;
-    const config = makeConfig({});
+    const link = source === "shared" ? get().sharedLink : null;
+    if (link !== null) {
+      set({ sharedLink: null, seed: link.seed });
+      // Drop the hash once it has been honoured, so a reload resumes the (now saved)
+      // shared world instead of offering to replace it with itself.
+      if (typeof history !== "undefined" && typeof location !== "undefined") {
+        history.replaceState(null, "", `${location.pathname}${location.search}`);
+      }
+    }
+    const seed = link?.seed ?? get().seed;
+    const config = makeConfig(link?.tunables ? { tunables: link.tunables } : {});
+    const bootSource = source === "shared" ? "fresh" : source;
     const catchupEnabled = get().catchupEnabled;
     // "cold-open" needs the pre-evolved snapshot; "fresh"/"continue" don't. The fetch is
     // best-effort — on failure the worker cold-starts from founders (still a valid world).
     void (async () => {
       const coldOpen = source === "cold-open" ? ((await fetchColdOpen()) ?? undefined) : undefined;
-      send({ t: "boot", seed, config, catchupEnabled, coldOpen, source });
+      send({ t: "boot", seed, config, catchupEnabled, coldOpen, source: bootSource });
       // The worker starts every world with Terrarium off; re-assert the persisted
       // preference after boot, or a returning steward silently gets free god-powers.
       if (get().terrarium) send({ t: "terrarium", on: true });
@@ -401,23 +435,23 @@ export const useSimStore = create<SimState>((set, get) => ({
   },
   setParam(key, value) {
     send({ t: "setParam", key, value });
-    set((s) => ({ params: { ...s.params, [key]: value }, detached: true }));
+    // Optimistic, so the slider tracks the pointer; the worker's `world` reply then
+    // replaces it with the value actually applied (clamped into the legal range).
+    set((s) => ({ params: { ...s.params, [key]: value } }));
   },
+  // God-powers: `detached` is set by the worker's `world` reply, and only when the power
+  // actually took effect — a refused or no-op power does not detach the world.
   editGenome(id, patch) {
     send({ t: "editGenome", id, patch });
-    set({ detached: true });
   },
   spawn(spec) {
     send({ t: "spawn", spec });
-    set({ detached: true });
   },
   remove(id) {
     send({ t: "delete", id });
-    set({ detached: true });
   },
   paint(field, cell, delta, brush) {
     send({ t: "paint", field, cell, delta, brush });
-    set({ detached: true });
   },
   setTool(tool) {
     set({ tool });
@@ -473,12 +507,13 @@ export const useSimStore = create<SimState>((set, get) => ({
       return;
     }
     send({ t: "loadSave", blob });
-    // The imported world is detached from any shareable URL (it is a full snapshot). The
-    // worker's `loadSave` pauses the loaded world (stop()), so reconcile `running` and
-    // reset the derived series so the charts don't show the old world's data.
+    // The worker's `loadSave` pauses the loaded world (stop()), so reconcile `running` and
+    // reset the derived series so the charts don't show the old world's data. Its origin
+    // (and so the share link) arrives with the worker's `world` reply.
+    dismissedId = get().inspected?.id ?? null;
     set({
-      detached: true,
       inspected: null,
+      inspectedGoneAt: null,
       followId: null,
       // Blank `stats` (timeline + trait histogram) so the old world's history doesn't
       // linger under the freshly imported, paused world. See `reinit` for the rationale.
@@ -572,7 +607,19 @@ export function startWorker(): Worker {
         break;
       }
       case "creature":
-        useSimStore.setState({ inspected: msg.data });
+        if (msg.data.id === dismissedId) break;
+        useSimStore.setState({ inspected: msg.data, inspectedGoneAt: null });
+        break;
+      case "creatureGone":
+        useSimStore.setState((s) =>
+          s.inspected?.id === msg.id
+            ? {
+                inspectedGoneAt: msg.tick,
+                // The camera has nothing left to follow.
+                followId: s.followId === msg.id ? null : s.followId,
+              }
+            : {},
+        );
         break;
       case "snapshot":
         // Fulfill a pending export request with the serialized world.
@@ -603,6 +650,17 @@ export function startWorker(): Worker {
         useSimStore.setState({
           report: { sinceTick: msg.sinceTick, nowTick: msg.nowTick, events: msg.events },
         });
+        break;
+      case "world":
+        useSimStore.setState((s) => ({
+          origin: msg.origin,
+          params: msg.tunables,
+          detached: msg.origin?.edited ?? false,
+          // A new world brings its own seed into the seed box; an edit to the same world
+          // leaves whatever the visitor has typed there alone.
+          seed:
+            msg.origin !== null && msg.origin.seed !== s.origin?.seed ? msg.origin.seed : s.seed,
+        }));
         break;
       case "fault":
         // The worker is alive but has retired its world — to the user that is the same
@@ -641,58 +699,25 @@ export function startWorker(): Worker {
     });
   };
 
-  // Persistence-aware boot: load-or-create + optional offline catch-up. `ready` (not
-  // this call) flips the store ready and starts play, so the UI shows the catch-up
-  // overlay first when there are owed ticks.
-  //
-  // A shareable-URL hash (`#seed=..&mut=..`) overrides the default seed/config for a
-  // fresh reproducible world (Phase 5A.4). A stored autosave still wins on the WORKER
-  // side (loadNewest) — the hash only sets the cold-start parameters if there is no
-  // save. This keeps "reopen finds my world" while still honoring a shared link on a
-  // clean browser.
-  const shared = typeof location !== "undefined" ? parseHash(location.hash) : null;
-  const seed = shared?.seed ?? useSimStore.getState().seed;
-  if (shared !== null) useSimStore.setState({ seed });
-  // Mirror the link's tunables into BOTH `params` and `initialTunables`. `params` is what
-  // the control panel DISPLAYS (`s.params[key] ?? def.def`) — left empty, a `#seed=7&mut=5`
-  // world runs at mutation rate 5 while the slider reads the 1.0 default. `initialTunables`
-  // is what `copyShare` re-encodes: it must not pick up the slider edits that `params`
-  // accumulates later, or a re-shared link would carry hand edits the detached badge
-  // explicitly promises it does not.
-  if (shared?.tunables !== undefined) {
-    useSimStore.setState({
-      params: { ...shared.tunables },
-      initialTunables: { ...shared.tunables },
-    });
-  }
-  const config = makeConfig(shared?.tunables ? { tunables: shared.tunables } : {});
-  const { catchupEnabled } = useSimStore.getState();
-
   // Entry policy (UI overhaul):
   //   - A shared link (`#seed=..`) is an explicit intent to enter THAT world → skip the
-  //     landing, boot straight into it (fresh from the shared seed, no cold open).
+  //     landing and boot straight into it (fresh from the shared seed, no cold open) —
+  //     unless a saved world exists. A fresh boot rotates over the save slots, so opening
+  //     a link would silently destroy the visitor's own world; then the landing asks.
   //   - Otherwise show the landing screen and let the visitor choose the source; the
   //     buttons call `bootWorld(...)`. We only probe whether a save exists so the landing
-  //     can offer "Continue".
-  if (shared !== null) {
-    useSimStore.setState({ phase: "entering" });
-    void (async () => {
-      send({ t: "boot", seed, config, catchupEnabled, source: "fresh" });
-      // The worker starts every session with Terrarium OFF, so the persisted preference
-      // must be re-asserted here exactly as `bootWorld` does. Without it a steward who
-      // enters by shared link gets an unrestricted sandbox while the UI renders the
-      // influence meter, the per-tool cost badges and the score — the budget never moves
-      // and no button ever dims, because `spend()` short-circuits on `!terrarium`.
-      if (useSimStore.getState().terrarium) send({ t: "terrarium", on: true });
-    })().catch(() => {
-      // Last resort for an unexpected `send`/postMessage throw — leave no unhandled
-      // rejection; the worker cold-starts from founders on its own.
+  //     can offer "Resume".
+  const shared = typeof location !== "undefined" ? parseHash(location.hash) : null;
+  useSimStore.setState({ sharedLink: shared });
+  void savedWorldStatus()
+    .then(({ exists, stale }) => {
+      useSimStore.setState({ hasSave: exists, saveIsStale: stale });
+      if (shared !== null && !exists) useSimStore.getState().bootWorld("shared");
+    })
+    .catch(() => {
+      // Could not tell whether a save exists: let the visitor choose rather than risk it.
+      useSimStore.setState({ hasSave: false, saveIsStale: false });
     });
-  } else {
-    void savedWorldStatus()
-      .then(({ exists, stale }) => useSimStore.setState({ hasSave: exists, saveIsStale: stale }))
-      .catch(() => useSimStore.setState({ hasSave: false, saveIsStale: false }));
-  }
 
   // `visibilitychange` is a document (main-thread) event the worker cannot observe;
   // forward it as a `save` so the worker autosaves when the tab is hidden. Registered

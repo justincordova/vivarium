@@ -13,7 +13,7 @@
 import { makeDefaultConfig } from "@sim/config";
 import type { SaveBlob } from "@sim/serialize";
 import { clampTunable } from "@sim/tunables";
-import type { Tunables } from "@sim/types";
+import type { Tunables, WorldOrigin } from "@sim/types";
 
 /** The subset of world creation encoded in the URL hash — a reproducible cold start. */
 export interface ShareParams {
@@ -68,6 +68,50 @@ export function encodeHash(params: ShareParams): string {
     }
   }
   return `#${sp.toString()}`;
+}
+
+/** Structural equality for plain JSON-like values (key order ignored). */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  const rb = b as Record<string, unknown>;
+  const ra = a as Record<string, unknown>;
+  return ka.every((k) => Object.hasOwn(rb, k) && sameValue(ra[k], rb[k]));
+}
+
+/**
+ * The share link that recreates this world's STARTING POINT, or null if none can.
+ *
+ * A link carries a seed plus numeric tunable overrides on top of the default config, so a
+ * world is shareable only if its creation config differs from today's default in numeric
+ * tunables alone. A world with no recorded origin (saved before origins existed), or one
+ * created at a different world size or with edited per-gene tables, has no honest link —
+ * the caller should say so rather than share a different world.
+ */
+export function shareParamsFor(origin: WorldOrigin | null): ShareParams | null {
+  if (origin === null) return null;
+  const defaults = makeDefaultConfig();
+  const { tunables: originTunables, ...originRest } = origin.config;
+  const { tunables: defaultTunables, ...defaultRest } = defaults;
+  if (!sameValue(originRest, defaultRest)) return null;
+  const want = originTunables as unknown as Record<string, unknown>;
+  const base = defaultTunables as unknown as Record<string, unknown>;
+  const tunables: Record<string, number> = {};
+  for (const key of Object.keys(base)) {
+    const v = want[key];
+    const d = base[key];
+    if (typeof d === "number") {
+      if (typeof v !== "number") return null;
+      if (v !== d) tunables[key] = v;
+    } else if (!sameValue(v, d)) {
+      return null;
+    }
+  }
+  return Object.keys(tunables).length > 0 ? { seed: origin.seed, tunables } : { seed: origin.seed };
 }
 
 /** Build the full shareable URL for the current origin+path plus these params. */

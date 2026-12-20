@@ -14,7 +14,7 @@
  */
 
 import type { SaveBlob } from "@sim/serialize";
-import type { Config, Creature, LineageEvent } from "@sim/types";
+import type { Config, Creature, LineageEvent, WorldOrigin } from "@sim/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lean render frame (struct-of-arrays)
@@ -245,7 +245,8 @@ export interface TimelinePayload {
  * a changed brain is undefined — zeroing is the pinned choice).
  */
 export type GenomePatch =
-  | { kind: "trait"; gene: string; allele: 0 | 1; value: number }
+  /** `allele: "both"` sets the two homologs together (the expressed-value slider). */
+  | { kind: "trait"; gene: string; allele: 0 | 1 | "both"; value: number }
   | { kind: "arrow"; arrow: number; homolog: "A" | "B"; weight?: number; enabled?: 0 | 1 };
 
 /** A paintable field. Ledger fields move quanta; modulators are set directly. */
@@ -304,7 +305,8 @@ export type Command =
   | { t: "play" }
   | { t: "pause" }
   | { t: "speed"; ticksPerFrame: number }
-  | { t: "inspect"; id: number }
+  /** Watch a creature (the worker keeps its card fresh); `null` stops watching. */
+  | { t: "inspect"; id: number | null }
   | { t: "snapshot" }
   // ── Phase 3 god-powers + stepping (all applied at the tick boundary) ──────────
   | { t: "step"; ticks: number }
@@ -323,7 +325,9 @@ export type Command =
 export type Event =
   | { t: "frame"; frame: RenderFrame }
   | { t: "stats"; stats: StatsPayload }
-  | { t: "creature"; data: Creature } // reply to `inspect`
+  | { t: "creature"; data: Creature } // the watched creature, refreshed while it lives
+  /** The watched creature is no longer in the world (it died or was removed). */
+  | { t: "creatureGone"; id: number; tick: number }
   | { t: "snapshot"; world: SaveBlob } // reply to `snapshot`
   // ── Phase 5A: persistence lifecycle ──────────────────────────────────────────
   // `catchupProgress` drives the boot overlay (`total: 0` ⇒ no catch-up, skip it);
@@ -342,4 +346,10 @@ export type Event =
   // A tick threw. FATAL for this world: the worker has retired it (and its autosaver, so
   // the half-applied tick is never persisted) and ignores further world commands. The
   // last good autosave is intact, so a reload recovers.
-  | { t: "fault"; reason: string };
+  | { t: "fault"; reason: string }
+  /**
+   * The live world's identity, posted on every world swap and whenever a god-power or a
+   * setting changes it: where it came from (`null` for a pre-origin save) and its current
+   * numeric tunables, so the controls reflect the world actually running.
+   */
+  | { t: "world"; origin: WorldOrigin | null; tunables: Record<string, number> };

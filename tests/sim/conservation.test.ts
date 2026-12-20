@@ -92,6 +92,7 @@ function makeWorld(opts: {
     rootPopSnapshots: [],
     lastSavedRealTime: 0,
     influence: 0,
+    origin: null,
   };
 }
 
