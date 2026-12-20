@@ -21,6 +21,7 @@ import {
   applySetParam,
   applySpawn,
   cellIndexOf,
+  eldestOfLineage,
 } from "../../src/worker/commands";
 import type { SpawnSpec } from "../../src/worker/protocol";
 
@@ -355,5 +356,21 @@ describe("applySetParam", () => {
     const { serialize } = await import("@sim/serialize");
     const blob = serialize(world);
     expect(blob.config.tunables.MUT_GLOBAL).toBe(3.5);
+  });
+});
+
+describe("eldestOfLineage", () => {
+  it("picks the oldest living member of the line, and null once the line is gone", () => {
+    const world = createWorld(1, makeConfig({}));
+    const [a, b, c] = world.creatures as [Creature, Creature, Creature];
+    world.lineageRoots[a.id] = 7;
+    world.lineageRoots[b.id] = 7;
+    world.lineageRoots[c.id] = 8;
+    a.age = 10;
+    b.age = 50;
+    c.age = 900;
+    expect(eldestOfLineage(world, 7)).toBe(b.id);
+    expect(eldestOfLineage(world, 8)).toBe(c.id);
+    expect(eldestOfLineage(world, 12345)).toBeNull();
   });
 });

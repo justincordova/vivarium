@@ -18,7 +18,14 @@ import { sanitizeTunables } from "@sim/tunables";
 import type { Config, LineageEvent, World } from "@sim/types";
 import { createWorld } from "@sim/world";
 import { runCatchup, ticksOwed } from "./catchup";
-import { applyDelete, applyEditGenome, applyPaint, applySetParam, applySpawn } from "./commands";
+import {
+  applyDelete,
+  applyEditGenome,
+  applyPaint,
+  applySetParam,
+  applySpawn,
+  eldestOfLineage,
+} from "./commands";
 import {
   buildRenderFrame,
   buildStats,
@@ -585,6 +592,16 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       watchedId = cmd.id;
       postWatched();
       break;
+    case "locate": {
+      if (world === null) break;
+      const id = eldestOfLineage(world, cmd.lineage);
+      post({ t: "located", lineage: cmd.lineage, id });
+      if (id !== null) {
+        watchedId = id;
+        postWatched();
+      }
+      break;
+    }
     case "snapshot":
       if (world !== null) post({ t: "snapshot", world: serialize(world) });
       break;

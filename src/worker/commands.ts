@@ -31,6 +31,20 @@ export function cellIndexOf(world: World, x: number, y: number): number {
   return row * gridCols + col;
 }
 
+/**
+ * The living creature a "find this bloodline" request should land on: the eldest member
+ * of the founder lineage `lineage`, so the camera settles on someone likely to stay alive
+ * a while. Ties go to the lower id (creature order is stable). `null` if none are alive.
+ */
+export function eldestOfLineage(world: World, lineage: number): number | null {
+  let best: Creature | null = null;
+  for (const c of world.creatures) {
+    if ((world.lineageRoots[c.id] ?? c.id) !== lineage) continue;
+    if (best === null || c.age > best.age || (c.age === best.age && c.id < best.id)) best = c;
+  }
+  return best === null ? null : best.id;
+}
+
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }

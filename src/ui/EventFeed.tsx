@@ -7,8 +7,11 @@
  * rest. So the world was telling a story that nothing narrated. This is the narrator.
  *
  * The sentences come from `./narrate` (pure, unit-tested); this file is only the shell.
- * Time is measured in generations, never wall-clock — a wall-clock stamp is meaningless
+ * Time is measured in ticks, never wall-clock — a wall-clock stamp is meaningless
  * across an offline catch-up boundary, and `realTime` is not sim state (AGENTS.md).
+ *
+ * An entry about a bloodline that may still be alive is a button: it asks the worker for
+ * the line's eldest living member, then inspects and follows it.
  *
  * Chrome only: reads `stats.events`, which the worker rebuilds whole on the stats
  * cadence, so there is no accumulation or dedupe to get wrong here.
@@ -33,6 +36,8 @@ function HueDot({ hue }: { hue: number }): React.ReactElement {
 export function EventFeed(): React.ReactElement {
   const events = useSimStore((s) => s.stats?.events);
   const scienceMode = useSimStore((s) => s.scienceMode);
+  const locateLineage = useSimStore((s) => s.locateLineage);
+  const lineageGone = useSimStore((s) => s.lineageGone);
 
   // Newest first: a feed is read from the top, and the latest drama is the point.
   const shown = events ? events.slice().reverse() : [];
@@ -50,20 +55,40 @@ export function EventFeed(): React.ReactElement {
         </p>
       ) : (
         <ul className="max-h-56 space-y-2 overflow-y-auto pr-1">
-          {shown.map((e) => (
-            <li key={e.key} className="flex gap-2">
-              <HueDot hue={e.hue} />
-              <div className="min-w-0">
-                <div className="text-[11px] leading-snug text-[var(--fg-dim)]">{narrate(e)}</div>
-                <div className="tabular text-[9px] uppercase tracking-wider text-[var(--fg-mute)]">
-                  gen {e.tick.toLocaleString("en-US")}
-                  {/* Raw lineage ids are exactly what a researcher wants and exactly what a
-                      newcomer cannot use — so they ride along only in science mode. */}
-                  {scienceMode && e.lineage >= 0 && ` · lineage #${e.lineage}`}
+          {shown.map((e) => {
+            const body = (
+              <>
+                <HueDot hue={e.hue} />
+                <div className="min-w-0">
+                  <div className="text-[11px] leading-snug text-[var(--fg-dim)]">{narrate(e)}</div>
+                  <div className="tabular text-[9px] uppercase tracking-wider text-[var(--fg-mute)]">
+                    tick {e.tick.toLocaleString("en-US")}
+                    {/* Raw lineage ids are exactly what a researcher wants and exactly what a
+                        newcomer cannot use — so they ride along only in science mode. */}
+                    {scienceMode && e.lineage >= 0 && ` · lineage #${e.lineage}`}
+                    {lineageGone === e.lineage && e.lineage >= 0 && " · none left alive"}
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
+              </>
+            );
+            const findable = e.lineage >= 0 && e.kind !== "extinction";
+            return (
+              <li key={e.key}>
+                {findable ? (
+                  <button
+                    type="button"
+                    className="-mx-1 flex w-full gap-2 rounded px-1 text-left hover:bg-white/5 focus-visible:bg-white/5"
+                    title="Find and follow a living member of this bloodline"
+                    onClick={() => locateLineage(e.lineage)}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className="flex gap-2">{body}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

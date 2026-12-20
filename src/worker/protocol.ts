@@ -308,6 +308,8 @@ export type Command =
   | { t: "speed"; ticksPerFrame: number }
   /** Watch a creature (the worker keeps its card fresh); `null` stops watching. */
   | { t: "inspect"; id: number | null }
+  // Find a living member of a founder lineage, then watch it like `inspect` does.
+  | { t: "locate"; lineage: number }
   | { t: "snapshot" }
   // ── Phase 3 god-powers + stepping (all applied at the tick boundary) ──────────
   | { t: "step"; ticks: number }
@@ -358,7 +360,9 @@ export type Event =
    * setting changes it: where it came from (`null` for a pre-origin save) and its current
    * numeric tunables, so the controls reflect the world actually running.
    */
-  | { t: "world"; origin: WorldOrigin | null; tunables: Record<string, number> };
+  | { t: "world"; origin: WorldOrigin | null; tunables: Record<string, number> }
+  /** Reply to `locate`: the creature now being watched, or `null` if the line is gone. */
+  | { t: "located"; lineage: number; id: number | null };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Laboratory worker (docs/designs/laboratory.md)

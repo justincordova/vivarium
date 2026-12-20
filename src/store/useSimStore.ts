@@ -191,6 +191,8 @@ interface SimState {
   tool: Tool;
   /** Creature id the camera is locked to (follow-cam), or null. */
   followId: number | null;
+  /** The lineage a "find" request last came back empty for (it has no one left), or null. */
+  lineageGone: number | null;
   /** Non-null while offline catch-up is replaying owed ticks on boot (drives the overlay). */
   catchup: CatchupState | null;
   /** Whether offline catch-up replays owed ticks on reopen (a persisted user pref). */
@@ -260,6 +262,8 @@ interface SimState {
   paint(field: PaintField, cell: number, delta: number, brush?: number): void;
   setTool(tool: Tool): void;
   setFollow(id: number | null): void;
+  /** Find a living member of a founder lineage, then inspect and follow it. */
+  locateLineage(lineage: number): void;
   setCatchupEnabled(enabled: boolean): void;
   setScienceMode(enabled: boolean): void;
   setTerrarium(enabled: boolean): void;
@@ -335,6 +339,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   sharedLink: null,
   tool: "inspect",
   followId: null,
+  lineageGone: null,
   catchup: null,
   catchupEnabled: readCatchupPref(),
   persistError: null,
@@ -466,6 +471,11 @@ export const useSimStore = create<SimState>((set, get) => ({
   },
   setFollow(id) {
     set({ followId: id });
+  },
+  locateLineage(lineage) {
+    dismissedId = null;
+    set({ lineageGone: null });
+    send({ t: "locate", lineage });
   },
   setCatchupEnabled(enabled) {
     writeCatchupPref(enabled);
@@ -628,6 +638,11 @@ export function startWorker(): Worker {
       case "creature":
         if (msg.data.id === dismissedId) break;
         useSimStore.setState({ inspected: msg.data, inspectedGoneAt: null });
+        break;
+      case "located":
+        useSimStore.setState(
+          msg.id === null ? { lineageGone: msg.lineage } : { followId: msg.id, lineageGone: null },
+        );
         break;
       case "creatureGone":
         useSimStore.setState((s) =>
