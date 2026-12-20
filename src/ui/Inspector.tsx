@@ -71,10 +71,12 @@ function GeneRow({
   creature,
   gene,
   showAlleles,
+  disabled,
 }: {
   creature: Creature;
   gene: TraitGene | "hue";
   showAlleles: boolean;
+  disabled: boolean;
 }): React.ReactElement {
   const editGenome = useSimStore((s) => s.editGenome);
   // Hue wraps mod 360 in the worker, so cap the slider at 359 — a max of 360 would
@@ -84,15 +86,13 @@ function GeneRow({
   const expressed = (allele[0] + allele[1]) / 2;
   const step = (hi - lo) / 200;
 
-  const edit = (idx: 0 | 1, value: number): void => {
-    editGenome(creature.id, { kind: "trait", gene, allele: idx, value });
+  const edit = (allele: 0 | 1 | "both", value: number): void => {
+    editGenome(creature.id, { kind: "trait", gene, allele, value });
   };
   // Setting the expressed value moves both homologs to it (a homozygous edit) so the
-  // single slider reads as "the value this creature expresses".
-  const editExpressed = (value: number): void => {
-    edit(0, value);
-    edit(1, value);
-  };
+  // single slider reads as "the value this creature expresses". One message, so the
+  // world never runs a tick with only one homolog moved.
+  const editExpressed = (value: number): void => edit("both", value);
 
   return (
     <div className="py-1">
@@ -115,7 +115,8 @@ function GeneRow({
               step={step}
               value={allele[i as 0 | 1]}
               onChange={(e) => edit(i as 0 | 1, Number(e.target.value))}
-              className="slider w-full"
+              disabled={disabled}
+              className="slider w-full disabled:opacity-40"
               aria-label={`${geneLabel(gene)} allele ${i}`}
             />
           ))}
@@ -128,7 +129,8 @@ function GeneRow({
           step={step}
           value={expressed}
           onChange={(e) => editExpressed(Number(e.target.value))}
-          className="slider w-full"
+          disabled={disabled}
+          className="slider w-full disabled:opacity-40"
           aria-label={`${geneLabel(gene)} value`}
         />
       )}
@@ -138,6 +140,7 @@ function GeneRow({
 
 export function Inspector(): React.ReactElement | null {
   const inspected = useSimStore((s) => s.inspected);
+  const goneAt = useSimStore((s) => s.inspectedGoneAt);
   const clear = useSimStore((s) => s.clearInspected);
   const followId = useSimStore((s) => s.followId);
   const setFollow = useSimStore((s) => s.setFollow);
@@ -148,6 +151,7 @@ export function Inspector(): React.ReactElement | null {
   if (inspected === null) return null;
 
   const following = followId === inspected.id;
+  const gone = goneAt !== null;
 
   return (
     <div className="panel w-72 shrink-0 p-3">
@@ -166,8 +170,17 @@ export function Inspector(): React.ReactElement | null {
         </button>
       </div>
 
+      {/* Epilogue: the card outlives its creature so the visitor learns what became of it,
+          instead of the readout silently freezing on a dead animal. */}
+      {gone && (
+        <p className="mb-2 rounded bg-[rgb(var(--panel-border)/0.1)] px-2 py-1.5 text-[11px] leading-snug text-[var(--fg-dim)]">
+          Gone from the world at tick {num(goneAt, 0)}, aged about {num(inspected.age, 0)} ticks.
+          This is how it was last seen.
+        </p>
+      )}
+
       {/* The card: what it is, how it's doing, what it does. */}
-      <div className="mb-2.5 space-y-0.5">
+      <div className={`mb-2.5 space-y-0.5 ${gone ? "opacity-60" : ""}`}>
         <p className="text-[13px] leading-snug text-[var(--fg)]">{describeKind(inspected)}</p>
         <p className="text-[11px] leading-snug text-[var(--fg-dim)]">
           {describeCondition(inspected)}
@@ -201,7 +214,7 @@ export function Inspector(): React.ReactElement | null {
         </div>
       )}
 
-      <div className="mb-1 flex gap-1">
+      <div className={`mb-1 flex gap-1 ${gone ? "hidden" : ""}`}>
         <button
           type="button"
           onClick={() => setFollow(following ? null : inspected.id)}
@@ -258,9 +271,15 @@ export function Inspector(): React.ReactElement | null {
                 creature={inspected}
                 gene={g}
                 showAlleles={showAlleles && scienceMode}
+                disabled={gone}
               />
             ))}
-            <GeneRow creature={inspected} gene="hue" showAlleles={showAlleles && scienceMode} />
+            <GeneRow
+              creature={inspected}
+              gene="hue"
+              showAlleles={showAlleles && scienceMode}
+              disabled={gone}
+            />
           </>
         )}
       </div>

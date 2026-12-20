@@ -111,6 +111,18 @@ describe("applyEditGenome", () => {
     expect(c.genome.hue[0]).toBeCloseTo(10, 5);
   });
 
+  it("sets both homologs at once with allele 'both'", () => {
+    const world = createWorld(1, makeConfig({}));
+    const c = world.creatures[0] as Creature;
+    expect(
+      applyEditGenome(world, c.id, { kind: "trait", gene: "size", allele: "both", value: 3 }),
+    ).toBe(true);
+    expect(c.genome.size).toEqual([3, 3]);
+    applyEditGenome(world, c.id, { kind: "trait", gene: "hue", allele: "both", value: 400 });
+    expect(c.genome.hue[0]).toBeCloseTo(40, 5);
+    expect(c.genome.hue[1]).toBeCloseTo(40, 5);
+  });
+
   it("edits a brain arrow, invalidates derived cache, and zeros hidden", () => {
     const world = createWorld(1, makeConfig({}));
     const c = world.creatures[0] as Creature;

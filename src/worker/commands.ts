@@ -184,16 +184,17 @@ export function applyEditGenome(world: World, id: number, patch: GenomePatch): b
     // the sender (a hand-crafted postMessage can carry any float).
     if (!Number.isFinite(patch.value)) return false;
     // A diploid gene has exactly two alleles; any other index would grow the tuple.
-    if (patch.allele !== 0 && patch.allele !== 1) return false;
+    if (patch.allele !== 0 && patch.allele !== 1 && patch.allele !== "both") return false;
+    const slots: (0 | 1)[] = patch.allele === "both" ? [0, 1] : [patch.allele];
     if (patch.gene === "hue") {
       const v = ((patch.value % 360) + 360) % 360;
-      g.hue[patch.allele] = v;
+      for (const i of slots) g.hue[i] = v;
       return true;
     }
     if (!(TRAIT_GENES as readonly string[]).includes(patch.gene)) return false;
     const gene = patch.gene as TraitGene;
     const [lo, hi] = TRAIT_RANGE[gene];
-    g[gene][patch.allele] = clamp(patch.value, lo, hi);
+    for (const i of slots) g[gene][i] = clamp(patch.value, lo, hi);
     return true;
   }
   // arrow edit
