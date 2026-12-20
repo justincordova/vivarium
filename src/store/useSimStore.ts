@@ -232,6 +232,11 @@ interface SimState {
    * deep link skips straight to "entering".
    */
   phase: "landing" | "entering" | "live";
+  /**
+   * Bumped whenever the store replaces the live world (new world, boot, load). Anything
+   * holding a copy of the world — a Laboratory experiment — compares against it.
+   */
+  worldEpoch: number;
   /** Whether a saved world exists (async-checked on mount) → gates the "Continue" button. */
   hasSave: boolean;
   /**
@@ -310,6 +315,14 @@ function send(cmd: Command): void {
  */
 let dismissedId: number | null = null;
 
+/**
+ * `setParam` sends and the worker's acknowledgements of them. While a send is
+ * unacknowledged the slider keeps its optimistic value: a `world` reply to an earlier
+ * drag step would otherwise snap it back mid-drag.
+ */
+let paramSent = 0;
+let paramAcked = 0;
+
 /** Pending export: resolved by the next `snapshot` event with the serialized world. */
 let pendingSnapshot: ((blob: SaveBlob) => void) | null = null;
 
@@ -362,6 +375,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   workerCrashed: false,
   report: null,
   phase: "landing",
+  worldEpoch: 0,
   hasSave: false,
   saveIsStale: false,
   scienceMode: readSciencePref(),
@@ -417,6 +431,7 @@ export const useSimStore = create<SimState>((set, get) => ({
     dismissedId = get().inspected?.id ?? null;
     send({ t: "init", seed: get().seed, config: makeConfig({}) });
     set({
+      worldEpoch: get().worldEpoch + 1,
       inspected: null,
       inspectedGoneAt: null,
       followId: null,
@@ -432,9 +447,11 @@ export const useSimStore = create<SimState>((set, get) => ({
     });
   },
   bootWorld(source) {
+    // A shared link is honoured once; a second "shared" boot has nothing to open.
+    if (source === "shared" && get().sharedLink === null) return;
     // Move to the boot window immediately (the landing fades; the catch-up overlay may
     // show during "continue"). `ready` from the worker flips us to "live".
-    set({ phase: "entering" });
+    set({ phase: "entering", worldEpoch: get().worldEpoch + 1 });
     const link = source === "shared" ? get().sharedLink : null;
     if (link !== null) {
       set({ sharedLink: null, seed: link.seed });
@@ -463,7 +480,8 @@ export const useSimStore = create<SimState>((set, get) => ({
     });
   },
   setParam(key, value) {
-    send({ t: "setParam", key, value });
+    paramSent += 1;
+    send({ t: "setParam", key, value, seq: paramSent });
     // Optimistic, so the slider tracks the pointer; the worker's `world` reply then
     // replaces it with the value actually applied (clamped into the legal range).
     set((s) => ({ params: { ...s.params, [key]: value } }));
@@ -474,6 +492,8 @@ export const useSimStore = create<SimState>((set, get) => ({
     send({ t: "editGenome", id, patch });
   },
   spawn(spec) {
+    // The worker watches (and opens a card for) the newborn; let that card through.
+    dismissedId = null;
     send({ t: "spawn", spec });
   },
   remove(id) {
@@ -560,6 +580,7 @@ export const useSimStore = create<SimState>((set, get) => ({
     // (and so the share link) arrives with the worker's `world` reply.
     dismissedId = get().inspected?.id ?? null;
     set({
+      worldEpoch: get().worldEpoch + 1,
       inspected: null,
       inspectedGoneAt: null,
       followId: null,
@@ -663,17 +684,21 @@ export function startWorker(): Worker {
           msg.id === null ? { lineageGone: msg.lineage } : { followId: msg.id, lineageGone: null },
         );
         break;
-      case "creatureGone":
-        useSimStore.setState((s) =>
-          s.inspected?.id === msg.id
-            ? {
-                inspectedGoneAt: msg.tick,
-                // The camera has nothing left to follow.
-                followId: s.followId === msg.id ? null : s.followId,
-              }
-            : {},
-        );
+      case "creatureGone": {
+        const s = useSimStore.getState();
+        if (s.inspected?.id === msg.id) {
+          useSimStore.setState({
+            inspectedGoneAt: msg.tick,
+            // The camera has nothing left to follow.
+            followId: s.followId === msg.id ? null : s.followId,
+          });
+        } else if (s.inspected !== null && s.inspectedGoneAt === null) {
+          // A click landed on a creature that died before the worker saw it. The worker
+          // stopped watching the open card for it, so point it back at the open card.
+          send({ t: "inspect", id: s.inspected.id });
+        }
         break;
+      }
       case "snapshot":
         // Fulfill a pending export request with the serialized world.
         if (pendingSnapshot !== null) {
@@ -714,9 +739,10 @@ export function startWorker(): Worker {
         });
         break;
       case "world":
+        if (msg.paramSeq !== undefined) paramAcked = Math.max(paramAcked, msg.paramSeq);
         useSimStore.setState((s) => ({
           origin: msg.origin,
-          params: msg.tunables,
+          params: paramAcked >= paramSent ? msg.tunables : s.params,
           detached: msg.origin?.edited ?? false,
           // A new world brings its own seed into the seed box; an edit to the same world
           // leaves whatever the visitor has typed there alone.
@@ -774,7 +800,10 @@ export function startWorker(): Worker {
   void savedWorldStatus()
     .then(({ exists, stale }) => {
       useSimStore.setState({ hasSave: exists, saveIsStale: stale });
-      if (shared !== null && !exists) useSimStore.getState().bootWorld("shared");
+      // Only from the landing: the visitor may already have chosen a world while the
+      // storage probe was in flight.
+      const s = useSimStore.getState();
+      if (shared !== null && !exists && s.phase === "landing") s.bootWorld("shared");
     })
     .catch(() => {
       // Could not tell whether a save exists: let the visitor choose rather than risk it.

@@ -317,7 +317,8 @@ export type Command =
   | { t: "delete"; id: number }
   | { t: "editGenome"; id: number; patch: GenomePatch }
   | { t: "paint"; field: PaintField; cell: number; delta: number; brush?: number }
-  | { t: "setParam"; key: string; value: number }
+  /** `seq` is echoed back as the `world` reply's `paramSeq`, applied or refused. */
+  | { t: "setParam"; key: string; value: number; seq?: number }
   /** Terrarium mode on/off (docs/designs/terrarium.md) — gates god-powers on `influence`. */
   | { t: "terrarium"; on: boolean };
 
@@ -358,9 +359,16 @@ export type Event =
   /**
    * The live world's identity, posted on every world swap and whenever a god-power or a
    * setting changes it: where it came from (`null` for a pre-origin save) and its current
-   * numeric tunables, so the controls reflect the world actually running.
+   * numeric tunables, so the controls reflect the world actually running. `paramSeq`
+   * acknowledges the `setParam` it answers, so a slider mid-drag is not snapped back to a
+   * value the worker has already been told to replace.
    */
-  | { t: "world"; origin: WorldOrigin | null; tunables: Record<string, number> }
+  | {
+      t: "world";
+      origin: WorldOrigin | null;
+      tunables: Record<string, number>;
+      paramSeq?: number;
+    }
   /** Reply to `locate`: the creature now being watched, or `null` if the line is gone. */
   | { t: "located"; lineage: number; id: number | null };
 

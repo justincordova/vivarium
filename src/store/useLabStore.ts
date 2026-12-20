@@ -36,6 +36,8 @@ interface LabState {
 let worker: Worker | null = null;
 /** The current experiment's id; replies carrying any other id are stale. */
 let currentId = 0;
+/** `worldEpoch` of the live world the current experiment forked from. */
+let forkEpoch = 0;
 
 function send(cmd: LabCommand): void {
   if (worker === null) {
@@ -98,12 +100,15 @@ export const useLabStore = create<LabState>((set, get) => ({
   open: false,
   ...EMPTY,
   setOpen(open) {
-    // Closing the panel discards the experiment: it is a question, not a save.
-    if (!open) cancelExperiment();
+    // Closing the panel stops an experiment still running (it is a question, not a
+    // background job) but keeps a finished one, so a stray Esc doesn't throw away a
+    // result that took a minute to compute. Nothing is ever persisted.
+    if (!open && get().status !== "done") cancelExperiment();
     set({ open });
   },
   async start(spec) {
     const id = ++currentId;
+    forkEpoch = useSimStore.getState().worldEpoch;
     set({ ...EMPTY, status: "starting", spec });
     let world: SaveBlob;
     try {
@@ -126,7 +131,28 @@ export const useLabStore = create<LabState>((set, get) => ({
   },
   adoptVariant() {
     // World settings are locked in terrarium mode, and adopting changes one.
-    if (get().status !== "done" || useSimStore.getState().terrarium) return;
+    const sim = useSimStore.getState();
+    if (get().status !== "done" || sim.terrarium || sim.worldEpoch !== forkEpoch) return;
     send({ t: "variant" });
   },
 }));
+
+// The experiment is a fork of one particular world. Once that world is replaced (a new
+// world, a load, a boot) its result describes a world that no longer exists — and
+// "keep the changed world" would silently swap in a fork of the old one. A dead sim
+// worker ends the experiment too: there is no live world left to compare against.
+useSimStore.subscribe((sim, prev) => {
+  const lab = useLabStore.getState();
+  if (sim.workerCrashed && !prev.workerCrashed) {
+    cancelExperiment();
+    useLabStore.setState({ open: false });
+    return;
+  }
+  if (sim.worldEpoch !== prev.worldEpoch && lab.status !== "idle" && sim.worldEpoch !== forkEpoch) {
+    cancelExperiment();
+    useLabStore.setState({
+      status: "error",
+      error: "The world was replaced, so this experiment no longer applies. Run it again.",
+    });
+  }
+});

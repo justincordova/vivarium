@@ -45,8 +45,11 @@ world swap, so it goes through `loadSave` like an import and the world is marked
 hand-edited (its origin no longer reproduces it). Disabled in terrarium mode, where world
 settings are locked.
 
-**7. Nothing persisted.** An experiment is a question, not a save. Closing the panel or
-reloading discards it. No save-format change.
+**7. Nothing persisted.** An experiment is a question, not a save. Closing the panel
+stops a run still in progress; a finished result stays until the next run or a reload, so
+a stray Esc doesn't throw away a minute of compute. Replacing the live world (new world,
+load, boot) invalidates the result — it would otherwise offer to swap in a fork of a world
+that is gone. No save-format change.
 
 ## Out of scope
 

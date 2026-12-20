@@ -95,6 +95,21 @@ function isEditable(target: EventTarget | null): boolean {
   return type !== "checkbox" && type !== "range" && type !== "button";
 }
 
+const RANGE_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
+function isRange(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement && target.type === "range";
+}
+
 /**
  * Bind the shortcuts while `enabled` (the world is live). The legend's open state lives
  * in React, not the store, so `setHelp` is how `?` toggles it and Esc closes it.
@@ -108,6 +123,8 @@ export function useShortcuts(
     const onKey = (e: KeyboardEvent): void => {
       if (e.repeat && e.key !== "ArrowRight") return;
       if (isEditable(e.target)) return;
+      // A focused slider owns its own keyboard: arrows and Home/End move it.
+      if (isRange(e.target) && RANGE_KEYS.has(e.key)) return;
       const action = resolveShortcut(e);
       if (action === null) return;
       // A focused button would also "click" on Space; the shortcut wins.

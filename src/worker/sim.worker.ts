@@ -106,9 +106,9 @@ function postWatched(): void {
 }
 
 /** Tell the UI which world is running: its origin and current numeric tunables. */
-function emitWorld(): void {
+function emitWorld(paramSeq?: number): void {
   if (world === null) return;
-  post({ t: "world", origin: world.origin, tunables: numericTunables(world) });
+  post({ t: "world", origin: world.origin, tunables: numericTunables(world), paramSeq });
 }
 
 /**
@@ -659,11 +659,13 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       repaintIfPaused();
       break;
     case "setParam":
-      if (terrarium) break; // locked in Terrarium, as with editGenome above
-      if (world !== null && applySetParam(world, cmd.key, cmd.value)) {
-        markEdited(world);
+      // Locked in Terrarium, as with editGenome above. Applied or refused, the reply
+      // carries `seq` so the store knows which of its slider values are confirmed.
+      if (!terrarium && world !== null && applySetParam(world, cmd.key, cmd.value)) {
+        if (world.origin !== null) world.origin.edited = true;
         repaintIfPaused();
       }
+      emitWorld(cmd.seq);
       break;
   }
 };
