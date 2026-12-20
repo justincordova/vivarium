@@ -65,9 +65,11 @@ export function derive(genome: Genome): { weights: Float32Array; enabled: Uint8A
  * summation order and low FP bits, so they are frozen. The golden-vector test in
  * `brain.test.ts` is the enforcement.
  *
- *   [0                     .. SENSORS*HIDDEN)            sensors → hidden   (210)
+ *   [0                     .. SENSORS*HIDDEN)            sensors → hidden   (240)
  *   [SENSORS*HIDDEN        .. +HIDDEN*HIDDEN)            hidden(prev) → hidden (100)
- *   [SENSORS*HIDDEN+HIDDEN*HIDDEN .. +HIDDEN*ACTIONS)    hidden → actions   (70)
+ *   [SENSORS*HIDDEN+HIDDEN*HIDDEN .. +HIDDEN*ACTIONS)    hidden → actions   (80)
+ *
+ * (Counts for the default HIDDEN=10, SENSORS=24, ACTIONS=8.)
  *
  * Within each group the index is **row-major over (source, target)**:
  *   sensors→hidden:  k = s*HIDDEN + h              (sensor s, hidden h)
@@ -77,7 +79,7 @@ export function derive(genome: Genome): { weights: Float32Array; enabled: Uint8A
 /**
  * Arrow count for a given hidden-neuron count (SENSORS/ACTIONS are permanently fixed
  * per SPEC.md §Sensors/§Actions; only HIDDEN varies — the enlargement experiment,
- * Task 4.4). For the default `HIDDEN=10`, `SENSORS=21` this is `ARROWS=380`.
+ * Task 4.4). For the default `HIDDEN=10`, `SENSORS=24` this is `ARROWS=420`.
  */
 export function arrowCount(hidden: number): number {
   return C.SENSORS * hidden + hidden * hidden + hidden * C.ACTIONS;

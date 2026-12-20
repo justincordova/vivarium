@@ -151,7 +151,9 @@ export function Inspector(): React.ReactElement | null {
   const remove = useSimStore((s) => s.remove);
   const scienceMode = useSimStore((s) => s.scienceMode);
   const [showAlleles, setShowAlleles] = useState(false);
-  const [showGenome, setShowGenome] = useState(false);
+  // null = the reader has not chosen, so follow the mode (science mode opens it).
+  const [genomeChoice, setGenomeChoice] = useState<boolean | null>(null);
+  const showGenome = genomeChoice ?? scienceMode;
   if (inspected === null) return null;
 
   const following = followId === inspected.id;
@@ -246,18 +248,19 @@ export function Inspector(): React.ReactElement | null {
       {/* The genome. Collapsed by default: reading a genome is a headline promise of the
           project (SPEC §Goals), so it stays one click away and is never removed — but
           sixteen sliders should not be the first thing a newcomer meets. Science mode
-          opens it outright, since that is the whole reason to be in science mode. */}
+          opens it by default, since that is the whole reason to be in science mode; the
+          toggle still lets the reader fold it away there. */}
       <div className="mt-2 border-t border-[rgb(var(--panel-border)/0.12)] pt-2">
         <div className="mb-1 flex items-baseline justify-between">
           <button
             type="button"
-            onClick={() => setShowGenome((v) => !v)}
+            onClick={() => setGenomeChoice(!showGenome)}
             className="text-[10px] uppercase tracking-widest text-[var(--fg-mute)] hover:text-[var(--fg)]"
-            aria-expanded={showGenome || scienceMode}
+            aria-expanded={showGenome}
           >
-            {showGenome || scienceMode ? "▾ genome" : "▸ read its genome"}
+            {showGenome ? "▾ genome" : "▸ read its genome"}
           </button>
-          {(showGenome || scienceMode) && scienceMode && (
+          {showGenome && scienceMode && (
             <button
               type="button"
               onClick={() => setShowAlleles((v) => !v)}
@@ -268,7 +271,7 @@ export function Inspector(): React.ReactElement | null {
             </button>
           )}
         </div>
-        {(showGenome || scienceMode) && (
+        {showGenome && (
           <>
             {terrarium && !gone && (
               <p className="py-1 text-[10px] text-[var(--fg-mute)]">

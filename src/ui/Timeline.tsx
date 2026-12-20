@@ -43,7 +43,7 @@ export function Timeline(): React.ReactElement | null {
     )
     .join(" ");
 
-  const onMove = (e: React.MouseEvent<SVGSVGElement>): void => {
+  const onMove = (e: React.PointerEvent<SVGSVGElement>): void => {
     const svg = svgRef.current;
     if (svg === null) return;
     const rect = svg.getBoundingClientRect();
@@ -82,10 +82,10 @@ export function Timeline(): React.ReactElement | null {
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         className="h-7 w-full cursor-default"
-        onMouseMove={onMove}
-        onMouseLeave={() => setHover(null)}
+        onPointerMove={onMove}
+        onPointerLeave={() => setHover(null)}
         role="img"
-        aria-label="population timeline with extinction marks"
+        aria-label={`Population from tick ${fmt(minTick)} to ${fmt(maxTick)}: peak ${fmt(maxPop)}, now ${fmt(points[points.length - 1]?.population ?? 0)}.`}
       >
         {/* Extinction tick-marks (faint vertical lines). Only those within the plotted
             tick window — the event-log and history windows are bounded separately, so an
