@@ -114,15 +114,21 @@ export function serializeRng(bundle: RngBundle): SerializedRng {
 
 /**
  * Rebuild a bundle from serialized per-stream state words, resuming each stream
- * mid-sequence. Every save version writes all stream states; the `?? 0` default is
- * migration insurance for a partial/older blob that lacks one.
+ * mid-sequence. Every save version writes all stream states; the fallback is migration
+ * insurance for a partial or corrupt blob. It differs per stream so that two missing
+ * streams never replay the same sequence in lockstep.
  */
 export function deserializeRng(data: Partial<SerializedRng> | Record<string, number>): RngBundle {
   const bundle = {} as RngBundle;
-  const src = data as Record<string, number | undefined>;
+  const src = data as Record<string, unknown>;
   for (let i = 0; i < RNG_STREAM_NAMES.length; i++) {
     const name = RNG_STREAM_NAMES[i] as RngStreamName;
-    bundle[name] = mulberry32((src[name] ?? 0) >>> 0);
+    const saved = src[name];
+    const state =
+      typeof saved === "number" && Number.isFinite(saved)
+        ? saved >>> 0
+        : Math.imul(0x9e3779b9, i + 1) >>> 0;
+    bundle[name] = mulberry32(state);
   }
   return bundle;
 }

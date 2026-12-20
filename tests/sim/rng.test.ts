@@ -120,6 +120,12 @@ describe("serialize / deserialize — mid-sequence resume", () => {
     );
   });
 
+  it("streams missing from a blob resume as distinct sequences, not in lockstep", () => {
+    const resumed = deserializeRng({});
+    const firsts = RNG_STREAM_NAMES.map((name) => resumed[name].next());
+    expect(new Set(firsts).size).toBe(firsts.length);
+  });
+
   it("serialized form is one integer per stream", () => {
     const data = serializeRng(createRngBundle(7));
     for (const name of RNG_STREAM_NAMES) {
