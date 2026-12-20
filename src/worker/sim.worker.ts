@@ -19,7 +19,13 @@ import type { Config, LineageEvent, World } from "@sim/types";
 import { createWorld } from "@sim/world";
 import { runCatchup, ticksOwed } from "./catchup";
 import { applyDelete, applyEditGenome, applyPaint, applySetParam, applySpawn } from "./commands";
-import { buildRenderFrame, buildStats, frameTransferables, numericTunables } from "./frame";
+import {
+  buildRenderFrame,
+  buildStats,
+  frameTransferables,
+  lineageWorldEvent,
+  numericTunables,
+} from "./frame";
 import { Autosaver, idbStore, loadNewest, type Meta } from "./persistence";
 import type { Command, Event } from "./protocol";
 
@@ -45,6 +51,8 @@ let loopHandle: ReturnType<typeof setTimeout> | null = null;
 let autosaver: Autosaver | null = null;
 /** The wall-clock autosave timer handle. */
 let autosaveHandle: ReturnType<typeof setInterval> | null = null;
+/** Whether the last autosave failed — so the first one to succeed again can say so. */
+let autosaveFailing = false;
 /** Whether offline catch-up replays owed ticks on boot (a user preference). */
 let catchupEnabled = true;
 /**
@@ -346,6 +354,7 @@ async function boot(
     autosaver = null;
     post({
       t: "persistError",
+      kind: "storage",
       reason: "storage could not be read — autosave is off so the existing save is not overwritten",
     });
   } else {
@@ -394,7 +403,12 @@ async function boot(
   // replayed catch-up ticks, collected as they fired (immune to ring eviction). No
   // events (or no catch-up) ⇒ no report.
   if (awayEvents.length > 0) {
-    post({ t: "report", sinceTick: bootTick, nowTick: world.tick, events: awayEvents });
+    post({
+      t: "report",
+      sinceTick: bootTick,
+      nowTick: world.tick,
+      events: awayEvents.map(lineageWorldEvent),
+    });
   }
 
   startAutosave();
@@ -408,9 +422,20 @@ async function boot(
  */
 async function saveNow(): Promise<void> {
   if (world === null || autosaver === null) return;
-  const result = await autosaver.save(world, Date.now());
+  const saver = autosaver;
+  const result = await saver.save(world, Date.now());
   if (result === "failed") {
-    post({ t: "persistError", reason: autosaver.lastError ?? "autosave failed" });
+    autosaveFailing = true;
+    post({
+      t: "persistError",
+      kind: "autosave",
+      reason: saver.lastError ?? "autosave failed",
+    });
+  } else if (result === "saved" && autosaveFailing) {
+    // A transient failure (quota pressure, a busy disk) cleared itself: say so, or the
+    // badge goes on claiming the world isn't being kept when it is again.
+    autosaveFailing = false;
+    post({ t: "persistRecovered" });
   }
 }
 

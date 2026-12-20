@@ -14,7 +14,7 @@
  */
 
 import type { SaveBlob } from "@sim/serialize";
-import type { Config, Creature, LineageEvent, WorldOrigin } from "@sim/types";
+import type { Config, Creature, WorldOrigin } from "@sim/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lean render frame (struct-of-arrays)
@@ -338,11 +338,16 @@ export type Event =
   // second as the first sends the user looking at their storage instead of their file.
   | { t: "catchupProgress"; done: number; total: number }
   | { t: "ready" }
-  | { t: "persistError"; reason: string; kind?: "autosave" | "import" | "boot" }
+  // `storage` means the saved world could not even be read, so autosave is off for this
+  // session (rather than overwrite a save that may still be recoverable).
+  | { t: "persistError"; reason: string; kind?: "autosave" | "import" | "boot" | "storage" }
+  /** An autosave succeeded after earlier ones failed: the world is being kept again. */
+  | { t: "persistRecovered" }
   // The "while you were away" report (Phase 5A.3): posted once after a catch-up that
-  // produced lineage events. `sinceTick`/`nowTick` frame the window (narrated by
-  // generation/tick, never wall-clock). Absent ⇒ no report (no catch-up or no drama).
-  | { t: "report"; sinceTick: number; nowTick: number; events: LineageEvent[] }
+  // produced lineage events, already resolved into narratable form. `sinceTick`/`nowTick`
+  // frame the window (narrated by tick, never wall-clock). Absent ⇒ no report (no
+  // catch-up or no drama).
+  | { t: "report"; sinceTick: number; nowTick: number; events: WorldEvent[] }
   // A tick threw. FATAL for this world: the worker has retired it (and its autosaver, so
   // the half-applied tick is never persisted) and ignores further world commands. The
   // last good autosave is intact, so a reload recovers.

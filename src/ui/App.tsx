@@ -12,6 +12,7 @@ import { EventFeed } from "./EventFeed";
 import { HelpLegend } from "./HelpLegend";
 import { Inspector } from "./Inspector";
 import { Landing } from "./Landing";
+import { narrate } from "./narrate";
 import { SimCanvas } from "./SimCanvas";
 import { useShortcuts } from "./shortcuts";
 import { Timeline } from "./Timeline";
@@ -214,7 +215,7 @@ function CatchupOverlay(): React.ReactElement | null {
           while you were away
         </div>
         <div className="tabular mb-3 text-sm text-[var(--fg-dim)]">
-          catching up · generation {fmt(catchup.done)}
+          catching up · tick {fmt(catchup.done)}
         </div>
         {/* Thin progress rail (accent) — the moving number is the real feedback. */}
         <div className="h-px w-full bg-[rgb(var(--panel-border)/0.2)]">
@@ -242,37 +243,38 @@ function WhileYouWereAwayReport(): React.ReactElement | null {
   const dismiss = useSimStore((s) => s.dismissReport);
   if (report === null) return null;
 
-  // Narrate the most dramatic events (cap the list; extinctions + booms lead).
-  const lines = report.events
-    .slice()
-    .sort((a, b) => a.tick - b.tick)
-    .map((e) => {
-      if (e.kind === "extinction") return `Lineage #${e.lineage} went extinct.`;
-      if (e.kind === "lineageBoom") {
-        return `Lineage #${e.lineage} boomed ${e.factor.toFixed(1)}×.`;
-      }
-      return `Lineage #${e.lineage} became dominant.`;
-    });
-  const shown = lines.slice(-6);
-  const extraCount = lines.length - shown.length;
+  // Narrate in the same plain language as the chronicle — bloodlines by colour, never by
+  // id — keeping the most recent few.
+  const events = report.events.slice().sort((a, b) => a.tick - b.tick);
+  const shown = events.slice(-6);
+  const extraCount = events.length - shown.length;
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-[var(--bg)]/95 backdrop-blur-sm">
-      <div className="panel w-80 p-5">
+      <div
+        className="panel w-80 p-5"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="away-report-title"
+      >
         <div className="mb-1 text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
           while you were away
         </div>
-        <div className="display mb-4 text-lg text-[var(--fg)]">
-          Generation {fmt(report.nowTick)}
+        <div id="away-report-title" className="display mb-1 text-lg text-[var(--fg)]">
+          {fmt(report.nowTick - report.sinceTick)} ticks passed
+        </div>
+        <div className="tabular mb-4 text-[11px] text-[var(--fg-mute)]">
+          tick {fmt(report.sinceTick)} → {fmt(report.nowTick)}
         </div>
         <ul className="mb-5 space-y-1.5">
-          {shown.map((line, i) => (
-            <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: static narration lines, stable order
-              key={i}
-              className="tabular text-sm text-[var(--fg-dim)]"
-            >
-              {line}
+          {shown.map((e) => (
+            <li key={e.key} className="flex items-baseline gap-2 text-sm text-[var(--fg-dim)]">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full"
+                style={{ background: `hsl(${e.hue.toFixed(0)} 60% 58%)` }}
+              />
+              {narrate(e)}
             </li>
           ))}
           {extraCount > 0 && (
@@ -281,7 +283,13 @@ function WhileYouWereAwayReport(): React.ReactElement | null {
             </li>
           )}
         </ul>
-        <button type="button" onClick={dismiss} className="btn-accent w-full px-2 py-2 text-sm">
+        <button
+          type="button"
+          onClick={dismiss}
+          // biome-ignore lint/a11y/noAutofocus: the report is a modal with one action
+          autoFocus
+          className="btn-accent w-full px-2 py-2 text-sm"
+        >
           enter world
         </button>
       </div>
@@ -380,12 +388,25 @@ const PERSIST_ERROR_LABEL: Record<PersistErrorKind, string> = {
   export: "couldn't save that file",
   boot: "couldn't start the simulation",
   worker: "lost a frame from the simulation",
+  storage: "autosave off · saved world unreadable",
 };
+
+/** One-off failures (a bad file, a failed download) fade on their own; ongoing ones —
+ * autosave, storage, a dead worker — stay until they are resolved or dismissed. */
+const TRANSIENT_ERROR: ReadonlySet<PersistErrorKind> = new Set(["import", "export", "worker"]);
+const TRANSIENT_ERROR_MS = 8000;
 
 function PersistErrorBadge(): React.ReactElement | null {
   const persistError = useSimStore((s) => s.persistError);
   const persistErrorKind = useSimStore((s) => s.persistErrorKind);
   const workerCrashed = useSimStore((s) => s.workerCrashed);
+  const dismiss = useSimStore((s) => s.dismissError);
+  const transient = !workerCrashed && TRANSIENT_ERROR.has(persistErrorKind);
+  useEffect(() => {
+    if (persistError === null || !transient) return;
+    const t = setTimeout(dismiss, TRANSIENT_ERROR_MS);
+    return () => clearTimeout(t);
+  }, [persistError, transient, dismiss]);
   if (persistError === null) return null;
   // Name the subsystem that actually failed. "autosave failed" is the most alarming
   // thing this badge can say — it tells the user their world is not being kept — so it
@@ -394,8 +415,46 @@ function PersistErrorBadge(): React.ReactElement | null {
     ? "simulation stopped · reload to recover"
     : PERSIST_ERROR_LABEL[persistErrorKind];
   return (
-    <div className="panel pointer-events-none absolute bottom-11 left-4 px-2 py-1 text-[10px] uppercase tracking-widest text-[var(--warn)]">
-      {label}
+    <div
+      role="status"
+      title={persistError}
+      className="panel absolute bottom-11 left-4 flex items-center gap-2 px-2 py-1 text-[10px] uppercase tracking-widest text-[var(--warn)]"
+    >
+      <span className="cursor-help">{label}</span>
+      {workerCrashed ? (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="text-[var(--fg-dim)] hover:text-[var(--fg)]"
+        >
+          reload
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={dismiss}
+          className="text-[var(--fg-mute)] hover:text-[var(--fg)]"
+          aria-label="dismiss"
+        >
+          ✕
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Shown between choosing a world on the landing and the worker reporting it ready, so a
+ * slow cold-open download or storage read doesn't look like a frozen screen. Catch-up
+ * has its own overlay with progress. */
+function EnteringOverlay(): React.ReactElement | null {
+  const phase = useSimStore((s) => s.phase);
+  const catchup = useSimStore((s) => s.catchup);
+  if (phase !== "entering" || catchup !== null) return null;
+  return (
+    <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
+      <div className="panel px-4 py-2 text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
+        waking the world…
+      </div>
     </div>
   );
 }
@@ -467,6 +526,7 @@ export function App(): React.ReactElement {
       )}
 
       <Landing />
+      <EnteringOverlay />
       <CatchupOverlay />
       <WhileYouWereAwayReport />
     </div>

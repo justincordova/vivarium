@@ -420,6 +420,20 @@ function placeName(world: World, x: number, y: number): string {
   return `the ${band}${noun}`;
 }
 
+/** One typed lineage event, resolved into the narratable form (hue instead of a bare id). */
+export function lineageWorldEvent(e: LineageEvent): WorldEvent {
+  const kind = e.kind === "lineageBoom" ? "boom" : e.kind === "newDominant" ? "dominant" : e.kind;
+  return {
+    key: `${kind}:${e.tick}:${e.lineage}`,
+    tick: e.tick,
+    kind,
+    lineage: e.lineage,
+    hue: lineageHue(e.lineage),
+    factor: e.kind === "lineageBoom" ? e.factor : 0,
+    place: "",
+  };
+}
+
 /**
  * Build the plain-language event feed: the *notable* subset of what happened, resolved
  * into hue + place so the UI can phrase it without reaching back into the World.
@@ -449,17 +463,7 @@ export function buildEventFeed(world: World): WorldEvent[] {
   const lastHomeTick = new Map<number, number>();
 
   for (let i = 0; i < world.lineageEvents.length; i++) {
-    const e = world.lineageEvents[i] as LineageEvent;
-    const kind = e.kind === "lineageBoom" ? "boom" : e.kind === "newDominant" ? "dominant" : e.kind;
-    out.push({
-      key: `${kind}:${e.tick}:${e.lineage}`,
-      tick: e.tick,
-      kind,
-      lineage: e.lineage,
-      hue: lineageHue(e.lineage),
-      factor: e.kind === "lineageBoom" ? e.factor : 0,
-      place: "",
-    });
+    out.push(lineageWorldEvent(world.lineageEvents[i] as LineageEvent));
   }
 
   for (let i = 0; i < world.eventLog.length; i++) {

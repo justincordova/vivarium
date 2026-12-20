@@ -13,7 +13,7 @@
 
 import { makeConfig } from "@sim/config";
 import type { SaveBlob } from "@sim/serialize";
-import type { Creature, LineageEvent, WorldOrigin } from "@sim/types";
+import type { Creature, WorldOrigin } from "@sim/types";
 import { savedWorldStatus } from "@worker/persistence";
 import type {
   Command,
@@ -23,6 +23,7 @@ import type {
   RenderFrame,
   SpawnSpec,
   StatsPayload,
+  WorldEvent,
 } from "@worker/protocol";
 import { create } from "zustand";
 import {
@@ -75,7 +76,7 @@ export interface CatchupState {
 export interface Report {
   sinceTick: number;
   nowTick: number;
-  events: LineageEvent[];
+  events: WorldEvent[];
 }
 
 /** localStorage key for the "replay while I was away" preference. */
@@ -141,7 +142,7 @@ function writeSciencePref(enabled: boolean): void {
 }
 
 /** Which subsystem produced a `persistError`, so the badge can name the right one. */
-export type PersistErrorKind = "autosave" | "import" | "export" | "boot" | "worker";
+export type PersistErrorKind = "autosave" | "import" | "export" | "boot" | "worker" | "storage";
 
 interface SimState {
   running: boolean;
@@ -262,7 +263,10 @@ interface SimState {
   setCatchupEnabled(enabled: boolean): void;
   setScienceMode(enabled: boolean): void;
   setTerrarium(enabled: boolean): void;
+  /** Close the report and let the world (paused while it was open) run. */
   dismissReport(): void;
+  /** Hide the error badge (a reload is still the only cure for a crashed worker). */
+  dismissError(): void;
   /** Export the current world as a gzipped `.viv.gz` download (Phase 5A.4). */
   exportWorld(): void;
   /** Import a `.viv.gz` file, replacing the live world (Phase 5A.4). */
@@ -476,6 +480,11 @@ export const useSimStore = create<SimState>((set, get) => ({
   },
   dismissReport() {
     set({ report: null });
+    get().play();
+  },
+  dismissError() {
+    if (get().workerCrashed) return;
+    set({ persistError: null });
   },
   exportWorld() {
     // Ask the worker for a snapshot, then gzip + download it. A failure (concurrent
@@ -646,7 +655,16 @@ export function startWorker(): Worker {
           persistErrorKind: msg.kind ?? "autosave",
         });
         break;
+      case "persistRecovered":
+        useSimStore.setState((s) =>
+          s.persistErrorKind === "autosave" && !s.workerCrashed ? { persistError: null } : {},
+        );
+        break;
       case "report":
+        // Hold the world still while the report is up: it narrates what happened up to
+        // `nowTick`, and the reveal should be of that world, not one that kept running
+        // behind the panel. Dismissing it starts the clock again.
+        useSimStore.getState().pause();
         useSimStore.setState({
           report: { sinceTick: msg.sinceTick, nowTick: msg.nowTick, events: msg.events },
         });
