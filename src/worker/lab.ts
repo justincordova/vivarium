@@ -10,7 +10,7 @@
  */
 
 import { HISTORY_SAMPLE_INTERVAL } from "@sim/constants";
-import { recordHistory } from "@sim/history";
+import { countExtinctionEvents, recordHistory } from "@sim/history";
 import { rankScore } from "@sim/score";
 import { deserialize, type SaveBlob } from "@sim/serialize";
 import { speciesClusters, type WorldHealth, worldHealth } from "@sim/stats";
@@ -45,7 +45,6 @@ interface Branch {
   samples: LabSample[];
   /** Ticks after the fork at which the population first hit zero, or null. */
   extinctAt: number | null;
-  extinctions: number;
 }
 
 export interface Lab {
@@ -79,7 +78,7 @@ function sampleOf(world: World, elapsed: number): LabSample {
 }
 
 function branch(world: World): Branch {
-  return { world, samples: [sampleOf(world, 0)], extinctAt: null, extinctions: 0 };
+  return { world, samples: [sampleOf(world, 0)], extinctAt: null };
 }
 
 /**
@@ -112,9 +111,8 @@ function advanceBranch(b: Branch, elapsed: number): void {
   if (elapsed % LAB_SAMPLE_INTERVAL !== 0) return;
   const s = sampleOf(b.world, elapsed);
   const prev = b.samples[b.samples.length - 1];
-  if (s.population === 0 && prev !== undefined && prev.population > 0) {
-    b.extinctions++;
-    if (b.extinctAt === null) b.extinctAt = elapsed;
+  if (s.population === 0 && prev !== undefined && prev.population > 0 && b.extinctAt === null) {
+    b.extinctAt = elapsed;
   }
   b.samples.push(s);
 }
@@ -134,7 +132,8 @@ export function advanceLab(lab: Lab, ticks: number): boolean {
 export function verdict(b: Branch, elapsed: number): LabVerdict {
   const health = worldHealth(b.world, {
     populationSeries: b.samples.map((s) => s.population),
-    extinctionEvents: b.extinctions,
+    // Bloodlines lost since the fork (the world's tick minus ticks run is the fork tick).
+    extinctionEvents: countExtinctionEvents(b.world, b.world.tick - elapsed),
   });
   health.survivalTicks = b.extinctAt ?? elapsed;
   return { health, score: rankScore(health, elapsed), extinctAt: b.extinctAt };

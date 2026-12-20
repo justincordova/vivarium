@@ -93,7 +93,7 @@ function Hud(): React.ReactElement {
         <Stat
           label="extinctions"
           value={fmt(stats?.extinctionEvents ?? 0)}
-          help="How many lineages have died out completely over this world's whole history."
+          help="How many bloodlines have died out completely over the last 20,000 ticks. A few is healthy turnover; a flood means the world is collapsing."
         />
         {/* Terrarium: the world's score. Only shown in the mode that is actually playing
             for it — otherwise it is a number with no stakes attached. */}

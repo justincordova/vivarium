@@ -118,15 +118,31 @@ describe("history sampling", () => {
 });
 
 describe("extinction events", () => {
-  it("emits an 'extinct' event when population crosses to zero", () => {
+  it("logs 'extinct' and counts every bloodline lost when the population crosses to zero", () => {
     const w = createWorld(1, makeConfig({}));
+    const founders = w.creatures.length;
     // Seed a positive prior sample, then force extinction and sample again.
     recordHistory(w); // tick 0, positive population
     w.creatures = [];
     w.creatureIds = [];
     w.tick = C.HISTORY_SAMPLE_INTERVAL; // land on a sample tick
     recordHistory(w);
-    expect(countExtinctionEvents(w)).toBe(1);
+    expect(w.eventLog.filter((e) => e.event === "extinct")).toHaveLength(1);
+    expect(countExtinctionEvents(w)).toBe(founders);
+  });
+
+  it("counts only bloodlines lost inside the window", () => {
+    const w = createWorld(1, makeConfig({}));
+    w.lineageEvents = [
+      { kind: "extinction", tick: 100, lineage: 1 },
+      { kind: "lineageBoom", tick: 150, lineage: 2, factor: 3 },
+      { kind: "extinction", tick: 200, lineage: 3 },
+    ];
+    w.tick = 300;
+    expect(countExtinctionEvents(w, 100)).toBe(1);
+    expect(countExtinctionEvents(w, 0)).toBe(2);
+    w.tick = 200 + C.HISTORY_RECENT_WINDOW * C.HISTORY_SAMPLE_INTERVAL;
+    expect(countExtinctionEvents(w)).toBe(0);
   });
 });
 

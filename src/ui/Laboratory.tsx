@@ -130,6 +130,13 @@ const ROWS: Row[] = [
     better: "higher",
   },
   {
+    label: "bloodlines lost",
+    title: "founder lineages that died out after the fork — a few is turnover, many is a collapse",
+    value: (v) => v.health.extinctionEvents,
+    show: fmt,
+    better: null,
+  },
+  {
     label: "trait diversity",
     title: "how varied the survivors' traits are (0 = a monoculture)",
     value: (v) => v.health.traitVariance,

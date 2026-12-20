@@ -1193,6 +1193,10 @@ interface WorldHealth {
 - `speciesCount` = number of clusters under the genetic-distance metric,
   recomputed ~every 500 ticks by threshold clustering on the compatibility
   distance.
+- `extinctionEvents` = founder lineages (bloodlines) that died out within the recent
+  window (the last `HISTORY_RECENT_WINDOW` samples; since the fork in the Laboratory).
+  Whole-world collapse is judged by `survivalTicks`, not here — a world that reached
+  its horizon never had one, so counting it would leave the tent permanently at 0.
 - `populationVariance` is **rewarded, not penalized** — a stagnant world scores
   high on survival and near-zero on variance, and that must read as *bad* or the
   sweep optimizes into the boring corner.

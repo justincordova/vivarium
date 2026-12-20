@@ -344,15 +344,23 @@ export function recentPopulationSeries(world: World): number[] {
 }
 
 /**
- * Count extinction events in the event log — a `kill:*` cascade is not an
- * extinction; the tracked signal is the population reaching zero (total collapse).
- * Phase 5A.3 will formalize the typed event union; for Phase 1 the runner counts
- * `extinct` events the sampler emits when population hits 0 after being positive.
+ * How many bloodlines (founder lineages) died out after `sinceTick` — by default, over
+ * the recent window the other world-health metrics read. This is the "some drama good,
+ * total collapse bad" signal `rankScore` scores as a tent (SPEC §World-Health): a mature
+ * world loses a handful of lineages per window, a collapsing one loses them all.
+ *
+ * It used to count whole-world `extinct` events instead, but a world that reaches its
+ * horizon has by definition never had one, so the tent was always 0 for every world it
+ * was meant to rank. Read from the bounded `lineageEvents` ring.
  */
-export function countExtinctionEvents(world: World): number {
+export function countExtinctionEvents(
+  world: World,
+  sinceTick = world.tick - C.HISTORY_RECENT_WINDOW * C.HISTORY_SAMPLE_INTERVAL,
+): number {
   let n = 0;
-  for (let i = 0; i < world.eventLog.length; i++) {
-    if ((world.eventLog[i] as { event: string }).event === "extinct") n++;
+  for (let i = 0; i < world.lineageEvents.length; i++) {
+    const e = world.lineageEvents[i] as LineageEvent;
+    if (e.kind === "extinction" && e.tick > sinceTick) n++;
   }
   return n;
 }
