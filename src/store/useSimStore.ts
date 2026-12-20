@@ -34,6 +34,7 @@ import {
   parseHash,
   type ShareParams,
 } from "../ui/share";
+import { type LineagePoint, type LineageSample, lineageSeries } from "./lineageSeries";
 
 /** Non-reactive latest render frame, written by the worker message handler, read by
  * the canvas rAF loop. Deliberately outside Zustand so frames don't trigger renders. */
@@ -46,18 +47,16 @@ export interface PopPoint {
   species: number;
 }
 
-/**
- * One point in the per-lineage population time-series (Phase 5C.2): a tick plus the
- * live population of each tracked founder-lineage root (keyed by `l<root>`). Sparse —
- * a lineage absent this tick is simply missing; the chart treats missing as 0.
- */
-export interface LineagePoint {
-  tick: number;
-  [lineageKey: string]: number;
-}
+export type { LineagePoint };
 
 /** How many stats points the population chart retains (a rolling window). */
 const POP_HISTORY_MAX = 240;
+
+/**
+ * Every lineage's population at each retained stats sample, the raw input the speciation
+ * chart is derived from. Kept out of reactive state: only the derived rows are rendered.
+ */
+let lineageSamples: LineageSample[] = [];
 
 /** How many top lineages the speciation view plots (Phase 5C.2) — keeps it legible. */
 const LINEAGE_PLOT_MAX = 6;
@@ -643,45 +642,14 @@ export function startWorker(): Worker {
           const next = [...base, point];
           if (next.length > POP_HISTORY_MAX) next.splice(0, next.length - POP_HISTORY_MAX);
 
-          // Per-lineage speciation view (Phase 5C.2). Record THIS tick's top lineages,
-          // then plot the stable UNION of roots seen across the retained window so a
-          // stacked band never spuriously drops to zero on the left just because a
-          // currently-top lineage wasn't top earlier (a lineage genuinely absent at a
-          // past tick is filled 0 in that row, which is correct — it had 0 population).
-          const pop = msg.stats.population;
-          const top = Object.keys(pop)
-            .map(Number)
-            .sort((a, b) => (pop[b] ?? 0) - (pop[a] ?? 0))
-            .slice(0, LINEAGE_PLOT_MAX);
-          const lpoint: LineagePoint = { tick: point.tick };
-          for (const root of top) lpoint[`l${root}`] = pop[root] ?? 0;
-          const lbase = reset ? [] : s.lineageHistory;
-          const lwindow = [...lbase, lpoint];
-          if (lwindow.length > POP_HISTORY_MAX) lwindow.splice(0, lwindow.length - POP_HISTORY_MAX);
-
-          // The plotted key-set: the union of all `l<root>` keys across the window, ranked
-          // by each root's PEAK population across the window (not the latest tick). Ranking
-          // by the latest tick would drop a lineage that dominated the window's history but
-          // is absent NOW — its `pop[root]` is 0, so it sorts last and gets sliced off,
-          // erasing its whole band and reintroducing the spurious drop this normalization
-          // exists to prevent. Peak keeps historically-big bands in the plotted set. Then
-          // fill every point with every plotted key (missing ⇒ 0) so Recharts draws no gaps.
-          const rootPeak = new Map<number, number>();
-          for (const p of lwindow) {
-            for (const k of Object.keys(p)) {
-              if (!k.startsWith("l")) continue;
-              const root = Number(k.slice(1));
-              rootPeak.set(root, Math.max(rootPeak.get(root) ?? 0, p[k] ?? 0));
-            }
+          // Per-lineage speciation view (Phase 5C.2). The series restarts with the
+          // population one (a reset clears both, and so does any action that emptied it).
+          const lbase = reset || s.lineageHistory.length === 0 ? [] : lineageSamples;
+          lineageSamples = [...lbase, { tick: point.tick, population: msg.stats.population }];
+          if (lineageSamples.length > POP_HISTORY_MAX) {
+            lineageSamples.splice(0, lineageSamples.length - POP_HISTORY_MAX);
           }
-          const plotted = Array.from(rootPeak.keys())
-            .sort((a, b) => (rootPeak.get(b) ?? 0) - (rootPeak.get(a) ?? 0))
-            .slice(0, LINEAGE_PLOT_MAX);
-          const lnext = lwindow.map((p) => {
-            const row: LineagePoint = { tick: p.tick };
-            for (const root of plotted) row[`l${root}`] = p[`l${root}`] ?? 0;
-            return row;
-          });
+          const { points: lnext, plotted } = lineageSeries(lineageSamples, LINEAGE_PLOT_MAX);
 
           return {
             stats: msg.stats,
