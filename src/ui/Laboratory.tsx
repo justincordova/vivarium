@@ -335,7 +335,9 @@ export function Laboratory(): React.ReactElement {
         <span className="tabular text-[11px] text-[var(--fg-mute)]" role="status">
           {busy
             ? statusLine(lab.status, lab.elapsed, lab.spec?.horizon ?? horizon)
-            : `forks at tick ${fmt(tick)}`}
+            : lab.status === "done" && lab.forkTick !== null
+              ? `forked at tick ${fmt(lab.forkTick)}`
+              : `forks at tick ${fmt(tick)}`}
         </span>
       </div>
 

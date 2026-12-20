@@ -71,6 +71,11 @@ let catchupEnabled = true;
 let bootGen = 0;
 /** The creature the inspector is showing, kept fresh by `postWatched`; null when none. */
 let watchedId: number | null = null;
+/**
+ * Counts world swaps that actually happened. The store keys "is this still the same
+ * world?" (the Laboratory's fork) on it, so a refused import doesn't count as a swap.
+ */
+let worldGen = 0;
 
 function post(msg: Event, transfer?: ArrayBuffer[]): void {
   // `self.postMessage` in a worker; the transfer list donates buffers (zero-copy).
@@ -107,8 +112,25 @@ function postWatched(): void {
 
 /** Tell the UI which world is running: its origin and current numeric tunables. */
 function emitWorld(paramSeq?: number): void {
-  if (world === null) return;
-  post({ t: "world", origin: world.origin, tunables: numericTunables(world), paramSeq });
+  if (world === null) {
+    // No world to describe (mid-boot, or retired by a fault), but a slider send still
+    // needs its acknowledgement or the store would stop trusting `world` replies.
+    if (paramSeq !== undefined) post({ t: "paramAck", seq: paramSeq });
+    return;
+  }
+  post({
+    t: "world",
+    gen: worldGen,
+    origin: world.origin,
+    tunables: numericTunables(world),
+    paramSeq,
+  });
+}
+
+/** A different world is now live (init, a successful load, a boot). */
+function announceWorld(): void {
+  worldGen++;
+  emitWorld();
 }
 
 /**
@@ -209,7 +231,7 @@ function init(seed: number, config: Config): void {
   world = createWorld(seed, config);
   recordHistory(world);
   // Emit an initial frame + stats so the UI paints the cold world before play.
-  emitWorld();
+  announceWorld();
   emitFrame();
   emitStats();
   startAutosave();
@@ -267,7 +289,7 @@ function loadSave(blob: SaveBlob): void {
   // HISTORY_SAMPLE_INTERVAL. The peer `boot` deserialize paths likewise omit it; only
   // `init`'s createWorld+recordHistory is a genuine first sample (tick 0).
   autosaver = new Autosaver(idbStore, null);
-  emitWorld();
+  announceWorld();
   emitFrame();
   emitStats();
   startAutosave();
@@ -401,7 +423,7 @@ async function boot(
   }
 
   // First live frame + stats, then signal the UI it may reveal the world.
-  emitWorld();
+  announceWorld();
   emitFrame();
   emitStats();
   post({ t: "ready" });
@@ -588,10 +610,16 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       ticksPerFrame = Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_TICKS_PER_FRAME) : 1;
       break;
     }
-    case "inspect":
+    case "inspect": {
+      // A click on a creature that died before this command arrived gets its
+      // `creatureGone`, and the open card keeps being watched. Restoring here (rather
+      // than having the store re-send) keeps the order atomic: a later click still wins.
+      const previous = watchedId;
       watchedId = cmd.id;
       postWatched();
+      if (cmd.id !== null && watchedId === null) watchedId = previous;
       break;
+    }
     case "locate": {
       if (world === null) break;
       const id = eldestOfLineage(world, cmd.lineage);

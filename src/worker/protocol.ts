@@ -365,10 +365,14 @@ export type Event =
    */
   | {
       t: "world";
+      /** Bumped on every real world swap; unchanged by edits and refused imports. */
+      gen: number;
       origin: WorldOrigin | null;
       tunables: Record<string, number>;
       paramSeq?: number;
     }
+  /** Acknowledges a `setParam` that arrived while no world was live. */
+  | { t: "paramAck"; seq: number }
   /** Reply to `locate`: the creature now being watched, or `null` if the line is gone. */
   | { t: "located"; lineage: number; id: number | null };
 

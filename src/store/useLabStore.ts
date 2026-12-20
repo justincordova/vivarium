@@ -25,6 +25,8 @@ interface LabState {
   control: LabSample[];
   variant: LabSample[];
   verdicts: { control: LabVerdict; variant: LabVerdict } | null;
+  /** The live world's tick when the current experiment forked from it. */
+  forkTick: number | null;
   error: string | null;
   setOpen(open: boolean): void;
   start(spec: LabSpec): Promise<void>;
@@ -48,6 +50,8 @@ function send(cmd: LabCommand): void {
       worker?.terminate();
       worker = null;
       currentId++;
+      // A crash after the player stopped the run is not their error to read.
+      if (useLabStore.getState().status === "idle") return;
       useLabStore.setState({ status: "error", error: ev.message || "the laboratory stopped" });
     };
   }
@@ -70,9 +74,10 @@ function onEvent(msg: LabEvent): void {
       });
       break;
     case "variant":
-      useSimStore.getState().loadWorld(msg.world);
+      // Go idle first: the swap that follows is this experiment's own doing.
       cancelExperiment();
       set({ open: false });
+      useSimStore.getState().loadWorld(msg.world);
       break;
     case "error":
       set({ status: "error", error: msg.reason });
@@ -87,6 +92,7 @@ const EMPTY = {
   control: [],
   variant: [],
   verdicts: null,
+  forkTick: null,
   error: null,
 };
 
@@ -108,7 +114,6 @@ export const useLabStore = create<LabState>((set, get) => ({
   },
   async start(spec) {
     const id = ++currentId;
-    forkEpoch = useSimStore.getState().worldEpoch;
     set({ ...EMPTY, status: "starting", spec });
     let world: SaveBlob;
     try {
@@ -124,6 +129,10 @@ export const useLabStore = create<LabState>((set, get) => ({
     }
     // Cancelled (or restarted) while the snapshot was in flight.
     if (id !== currentId) return;
+    // The snapshot reply is ordered after any swap the worker made before taking it, so
+    // the epoch read now is the snapshot's own world.
+    forkEpoch = useSimStore.getState().worldEpoch;
+    set({ forkTick: world.tick });
     send({ t: "start", id, world, spec });
   },
   cancel() {
@@ -148,7 +157,13 @@ useSimStore.subscribe((sim, prev) => {
     useLabStore.setState({ open: false });
     return;
   }
-  if (sim.worldEpoch !== prev.worldEpoch && lab.status !== "idle" && sim.worldEpoch !== forkEpoch) {
+  // While "starting", the fork epoch isn't known yet: it is read when the snapshot lands.
+  if (
+    sim.worldEpoch !== prev.worldEpoch &&
+    lab.status !== "idle" &&
+    lab.status !== "starting" &&
+    sim.worldEpoch !== forkEpoch
+  ) {
     cancelExperiment();
     useLabStore.setState({
       status: "error",

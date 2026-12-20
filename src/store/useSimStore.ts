@@ -233,8 +233,9 @@ interface SimState {
    */
   phase: "landing" | "entering" | "live";
   /**
-   * Bumped whenever the store replaces the live world (new world, boot, load). Anything
-   * holding a copy of the world — a Laboratory experiment — compares against it.
+   * The worker's count of real world swaps (new world, boot, a load that succeeded),
+   * from its `world` replies. Anything holding a copy of the world — a Laboratory
+   * experiment — compares against it.
    */
   worldEpoch: number;
   /** Whether a saved world exists (async-checked on mount) → gates the "Continue" button. */
@@ -431,7 +432,6 @@ export const useSimStore = create<SimState>((set, get) => ({
     dismissedId = get().inspected?.id ?? null;
     send({ t: "init", seed: get().seed, config: makeConfig({}) });
     set({
-      worldEpoch: get().worldEpoch + 1,
       inspected: null,
       inspectedGoneAt: null,
       followId: null,
@@ -451,7 +451,7 @@ export const useSimStore = create<SimState>((set, get) => ({
     if (source === "shared" && get().sharedLink === null) return;
     // Move to the boot window immediately (the landing fades; the catch-up overlay may
     // show during "continue"). `ready` from the worker flips us to "live".
-    set({ phase: "entering", worldEpoch: get().worldEpoch + 1 });
+    set({ phase: "entering" });
     const link = source === "shared" ? get().sharedLink : null;
     if (link !== null) {
       set({ sharedLink: null, seed: link.seed });
@@ -580,7 +580,6 @@ export const useSimStore = create<SimState>((set, get) => ({
     // (and so the share link) arrives with the worker's `world` reply.
     dismissedId = get().inspected?.id ?? null;
     set({
-      worldEpoch: get().worldEpoch + 1,
       inspected: null,
       inspectedGoneAt: null,
       followId: null,
@@ -692,11 +691,9 @@ export function startWorker(): Worker {
             // The camera has nothing left to follow.
             followId: s.followId === msg.id ? null : s.followId,
           });
-        } else if (s.inspected !== null && s.inspectedGoneAt === null) {
-          // A click landed on a creature that died before the worker saw it. The worker
-          // stopped watching the open card for it, so point it back at the open card.
-          send({ t: "inspect", id: s.inspected.id });
         }
+        // Otherwise a click landed on a creature that died before the worker saw it; the
+        // worker keeps watching the open card, so there is nothing to do.
         break;
       }
       case "snapshot":
@@ -738,9 +735,13 @@ export function startWorker(): Worker {
           report: { sinceTick: msg.sinceTick, nowTick: msg.nowTick, events: msg.events },
         });
         break;
+      case "paramAck":
+        paramAcked = Math.max(paramAcked, msg.seq);
+        break;
       case "world":
         if (msg.paramSeq !== undefined) paramAcked = Math.max(paramAcked, msg.paramSeq);
         useSimStore.setState((s) => ({
+          worldEpoch: msg.gen,
           origin: msg.origin,
           params: paramAcked >= paramSent ? msg.tunables : s.params,
           detached: msg.origin?.edited ?? false,
