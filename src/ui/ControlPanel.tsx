@@ -68,11 +68,11 @@ function fmt(n: number, digits: number): string {
   });
 }
 
-function ParamSlider({ def }: { def: SliderDef }): React.ReactElement {
+function ParamSlider({ def, locked }: { def: SliderDef; locked: boolean }): React.ReactElement {
   const value = useSimStore((s) => s.params[def.key] ?? def.def);
   const setParam = useSimStore((s) => s.setParam);
   return (
-    <label className="block py-1">
+    <label className="block py-1" title={locked ? "locked in terrarium mode" : undefined}>
       <div className="mb-1 flex items-baseline justify-between">
         <span className="text-[10px] uppercase tracking-wide text-[var(--fg-mute)]">
           {def.label}
@@ -86,7 +86,8 @@ function ParamSlider({ def }: { def: SliderDef }): React.ReactElement {
         step={def.step}
         value={value}
         onChange={(e) => setParam(def.key, Number(e.target.value))}
-        className="slider w-full"
+        disabled={locked}
+        className="slider w-full disabled:opacity-40"
         aria-label={def.label}
       />
     </label>
@@ -341,8 +342,13 @@ export function ControlPanel(): React.ReactElement {
 
       {open && (
         <div className="mt-2.5 border-t border-[rgb(var(--panel-border)/0.1)] pt-1.5">
+          {terrarium && (
+            <p className="py-1 text-[10px] text-[var(--fg-mute)]">
+              World settings are locked in terrarium mode.
+            </p>
+          )}
           {SLIDERS.map((d) => (
-            <ParamSlider key={d.key} def={d} />
+            <ParamSlider key={d.key} def={d} locked={terrarium} />
           ))}
         </div>
       )}

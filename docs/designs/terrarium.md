@@ -56,6 +56,13 @@ World and is the only place that can atomically check-and-spend; the UI also dis
 button, but the UI is a hint and the worker is the rule. A rejected command must not
 partially apply.
 
+**7. Genome editing and world settings are locked while Terrarium is on.** They were
+free in the first cut, which left the budget trivially bypassable: drag a creature's genes
+or the plant-growth slider instead of paying for a spawn or a flood, and the score then
+measures the player's hand rather than the ecology. Pricing them doesn't work either — a
+slider drag sends dozens of edits. So both are sandbox-only: the worker refuses them in
+Terrarium and the UI disables the controls with an explanation.
+
 ## Not doing
 
 - **Leaderboard / any backend** — see (4).

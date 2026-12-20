@@ -614,6 +614,9 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       }
       break;
     case "editGenome":
+      // Terrarium locks the sandbox-only tools: a free per-drag gene edit or physics
+      // change would make the influence budget, and the score it protects, meaningless.
+      if (terrarium) break;
       if (world !== null && applyEditGenome(world, cmd.id, cmd.patch)) {
         markEdited(world);
         // Refresh an open inspector immediately rather than on the next watch cadence.
@@ -636,6 +639,7 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       repaintIfPaused();
       break;
     case "setParam":
+      if (terrarium) break; // locked in Terrarium, as with editGenome above
       if (world !== null && applySetParam(world, cmd.key, cmd.value)) {
         markEdited(world);
         repaintIfPaused();

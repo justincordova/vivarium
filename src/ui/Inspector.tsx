@@ -13,6 +13,7 @@
  * Grayscale chrome, monospace numbers (SPEC.md §Visual Design).
  */
 
+import { INFLUENCE_COST_DELETE } from "@sim/constants";
 import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import type { Creature } from "@sim/types";
 import { useSimStore } from "@store/useSimStore";
@@ -141,6 +142,8 @@ function GeneRow({
 export function Inspector(): React.ReactElement | null {
   const inspected = useSimStore((s) => s.inspected);
   const goneAt = useSimStore((s) => s.inspectedGoneAt);
+  const terrarium = useSimStore((s) => s.terrarium);
+  const influence = useSimStore((s) => s.stats?.influence ?? 0);
   const clear = useSimStore((s) => s.clearInspected);
   const followId = useSimStore((s) => s.followId);
   const setFollow = useSimStore((s) => s.setFollow);
@@ -228,13 +231,14 @@ export function Inspector(): React.ReactElement | null {
         </button>
         <button
           type="button"
-          onClick={() => {
-            remove(inspected.id);
-            clear();
-          }}
-          className="flex-1 rounded bg-[rgb(var(--panel-border)/0.12)] px-2 py-1 text-[11px] text-[var(--fg-dim)] transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_35%,transparent)] hover:text-[var(--danger)]"
+          // No optimistic close: the worker may refuse (Terrarium budget, or the creature
+          // already died), and a real removal arrives as the card's epilogue.
+          onClick={() => remove(inspected.id)}
+          disabled={terrarium && influence < INFLUENCE_COST_DELETE}
+          title={terrarium ? `costs ${INFLUENCE_COST_DELETE} influence` : undefined}
+          className="flex-1 rounded disabled:opacity-40 bg-[rgb(var(--panel-border)/0.12)] px-2 py-1 text-[11px] text-[var(--fg-dim)] transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_35%,transparent)] hover:text-[var(--danger)]"
         >
-          delete
+          {terrarium ? `delete · ${INFLUENCE_COST_DELETE}` : "delete"}
         </button>
       </div>
 
@@ -265,20 +269,25 @@ export function Inspector(): React.ReactElement | null {
         </div>
         {(showGenome || scienceMode) && (
           <>
+            {terrarium && !gone && (
+              <p className="py-1 text-[10px] text-[var(--fg-mute)]">
+                Genes can't be edited in terrarium mode.
+              </p>
+            )}
             {(TRAIT_GENES as readonly TraitGene[]).map((g) => (
               <GeneRow
                 key={g}
                 creature={inspected}
                 gene={g}
                 showAlleles={showAlleles && scienceMode}
-                disabled={gone}
+                disabled={gone || terrarium}
               />
             ))}
             <GeneRow
               creature={inspected}
               gene="hue"
               showAlleles={showAlleles && scienceMode}
-              disabled={gone}
+              disabled={gone || terrarium}
             />
           </>
         )}
