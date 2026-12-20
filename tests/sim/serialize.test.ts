@@ -343,3 +343,50 @@ describe("serialize — a blob from a newer build", () => {
     }
   });
 });
+
+describe("serialize — full-blob roundtrip and corrupt-save hardening", () => {
+  it("serialize(deserialize(blob)) is identical to the blob after a long run", () => {
+    const w = createWorld(11, makeConfig({}));
+    for (let i = 0; i < 600; i++) tick(w);
+    const blob = serialize(w);
+    expect(JSON.stringify(serialize(deserialize(blob)))).toBe(JSON.stringify(blob));
+  }, 120_000);
+
+  it("clamps out-of-range trait alleles and folds hue (tryEat would throw otherwise)", () => {
+    const w = createWorld(2, makeConfig({}));
+    const blob = JSON.parse(JSON.stringify(serialize(w)));
+    blob.creatures[0].genome.traits.digestionEfficiency = [7, -3];
+    blob.creatures[0].genome.traits.size = [null, "x"];
+    blob.creatures[0].genome.hue = [725, -30];
+    blob.plants[0].genome.toughness = [-1, 9];
+    const round = deserialize(blob);
+    const g = round.creatures[0]?.genome;
+    expect(g?.digestionEfficiency).toEqual([1, 0.05]);
+    expect(g?.size).toEqual([0.1, 0.1]);
+    expect(g?.hue).toEqual([5, 330]);
+    expect(round.plants[0]?.genome.toughness).toEqual([0, 1]);
+    for (let i = 0; i < 20; i++) tick(round);
+    expect(totalEnergy(round)).toBe(totalEnergy(w));
+  });
+
+  it("zeroes non-finite brain weights, normalizes masks, and resizes the hidden vector", () => {
+    const w = createWorld(3, makeConfig({}));
+    const blob = JSON.parse(JSON.stringify(serialize(w)));
+    blob.creatures[0].genome.weightsA[0] = null;
+    blob.creatures[0].genome.enabledA[0] = 7;
+    blob.creatures[0].hidden = [1, null];
+    const round = deserialize(blob);
+    const c = round.creatures[0];
+    expect(c?.genome.weightsA[0]).toBe(0);
+    expect(c?.genome.enabledA[0]).toBe(1);
+    expect(c?.hidden.length).toBe(w.config.hidden);
+    expect(Array.from(c?.hidden ?? []).slice(0, 3)).toEqual([1, 0, 0]);
+  });
+
+  it("rejects a ledger field grid of the wrong size instead of minting or losing quanta", () => {
+    const w = createWorld(4, makeConfig({}));
+    const blob = JSON.parse(JSON.stringify(serialize(w)));
+    blob.fields.water = blob.fields.water.slice(1);
+    expect(() => deserialize(blob)).toThrow(/corrupt save/);
+  });
+});

@@ -13,11 +13,14 @@
  * Pure — no DOM/IndexedDB (those are worker/Phase 5 concerns). Part of `sim/`.
  */
 
+import { arrowCount } from "./brain";
 import { makeDefaultConfig } from "./config";
-import { ACTIONS, ARROWS, INFLUENCE_MAX } from "./constants";
+import { ACTIONS, INFLUENCE_MAX } from "./constants";
+import { PLANT_RANGE, TRAIT_RANGE } from "./genetics";
 import { deserializeRng, serializeRng } from "./rng";
 import { sanitizeTunables } from "./tunables";
 import {
+  type Allele,
   Biome,
   type Config,
   type Corpse,
@@ -237,7 +240,59 @@ export function serialize(world: World): SaveBlob {
 
 // ── deserialize (with defaulting so a partial/older blob still loads) ─────────
 
-function deGenome(s: SerGenome): Genome {
+/** A finite saved number clamped into `[lo, hi]`, or `fallback` if it is not one. */
+function deClamped(v: unknown, lo: number, hi: number, fallback: number): number {
+  const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+/** A saved allele pair clamped into its gene's legal range (a no-op for a sound save). */
+function deAllele(pair: unknown, range: readonly [number, number], fallback: number): Allele {
+  const p = Array.isArray(pair) ? pair : [];
+  return [
+    deClamped(p[0], range[0], range[1], fallback),
+    deClamped(p[1], range[0], range[1], fallback),
+  ];
+}
+
+/** A saved hue pair folded into `[0, 360)`; non-finite alleles become 0. */
+function deHue(pair: unknown): Allele {
+  const p = Array.isArray(pair) ? pair : [];
+  const fold = (v: unknown): number => {
+    if (typeof v !== "number" || !Number.isFinite(v)) return 0;
+    if (v >= 0 && v < 360) return v; // keep a sound save bit-exact
+    const r = v % 360;
+    return r < 0 ? r + 360 : r;
+  };
+  return [fold(p[0]), fold(p[1])];
+}
+
+/** Brain weights with every non-finite entry zeroed (a NaN weight poisons the forward pass). */
+function deWeights(saved: number[]): Float32Array {
+  const out = Float32Array.from(saved);
+  for (let i = 0; i < out.length; i++) if (!Number.isFinite(out[i] as number)) out[i] = 0;
+  return out;
+}
+
+/** An arrow mask normalized to strict 0/1 — mutation tests `=== 1` / `=== 0`. */
+function deMask(saved: number[]): Uint8Array {
+  const out = new Uint8Array(saved.length);
+  for (let i = 0; i < out.length; i++) out[i] = saved[i] ? 1 : 0;
+  return out;
+}
+
+/** The recurrent hidden vector, sized to the config's `hidden` with finite entries. */
+function deHidden(saved: number[] | undefined, size: number): Float32Array {
+  const out = new Float32Array(size);
+  const arr = saved ?? [];
+  for (let i = 0; i < size && i < arr.length; i++) {
+    const v = arr[i] as number;
+    out[i] = Number.isFinite(v) ? v : 0;
+  }
+  return out;
+}
+
+function deGenome(s: SerGenome, arrows: number): Genome {
   // Society (v5) brain-geometry re-seed: a pre-v5 genome's brain arrays are the wrong
   // length (SENSORS/ACTIONS changed → ARROWS 380 → 420). We CANNOT migrate the weights
   // arrow-for-arrow (the documented breaking geometry change). Rebuild an inert brain of
@@ -246,45 +301,71 @@ function deGenome(s: SerGenome): Genome {
   // Trait alleles are preserved; only brain wiring is reset. A creature loaded inert
   // re-evolves from a blank slate. The shipped cold-open is regenerated fresh, so only
   // hand-carried pre-v5 personal saves ever load inert (accepted major-version cost).
-  const geometryMatches = (s.weightsA ?? []).length === ARROWS;
+  // All four arrays must match the config's brain size — a genome sized for another
+  // `hidden` (or a truncated array) would read past the end in the forward pass.
+  const sized = (a: number[] | undefined): a is number[] => (a ?? []).length === arrows;
+  const geometryMatches =
+    sized(s.weightsA) && sized(s.weightsB) && sized(s.enabledA) && sized(s.enabledB);
   const g = {
-    weightsA: geometryMatches ? Float32Array.from(s.weightsA ?? []) : new Float32Array(ARROWS),
-    weightsB: geometryMatches ? Float32Array.from(s.weightsB ?? []) : new Float32Array(ARROWS),
-    enabledA: geometryMatches ? Uint8Array.from(s.enabledA ?? []) : new Uint8Array(ARROWS),
-    enabledB: geometryMatches ? Uint8Array.from(s.enabledB ?? []) : new Uint8Array(ARROWS),
+    weightsA: geometryMatches ? deWeights(s.weightsA) : new Float32Array(arrows),
+    weightsB: geometryMatches ? deWeights(s.weightsB) : new Float32Array(arrows),
+    enabledA: geometryMatches ? deMask(s.enabledA) : new Uint8Array(arrows),
+    enabledB: geometryMatches ? deMask(s.enabledB) : new Uint8Array(arrows),
   } as Genome;
-  const traits = s.traits ?? {};
+  const traits = (s.traits ?? {}) as Record<string, unknown>;
   for (const k of TRAIT_KEYS) {
     // `sociality` (v5) is absent from a pre-v5 blob → default to the neutral midpoint
     // (0.5,0.5) rather than (0,0), so migrated creatures load solitary-neutral, not
     // maximally solitary. All pre-v5 traits are present and round-trip unchanged.
-    const fallback: [number, number] = k === "sociality" ? [0.5, 0.5] : [0, 0];
-    const pair = traits[k] ?? fallback;
-    g[k] = [pair[0], pair[1]];
+    // Alleles are clamped to the same legal range mutation enforces: an out-of-range
+    // one (hand-edited save) can make `tryEat` throw (digestionEfficiency > 1).
+    g[k] = deAllele(traits[k], TRAIT_RANGE[k], k === "sociality" ? 0.5 : 0);
   }
-  const hue = s.hue ?? [0, 0];
-  g.hue = [hue[0], hue[1]];
+  g.hue = deHue(s.hue);
   return g;
 }
 
 function dePlantGenome(s: Record<string, [number, number]>): PlantGenome {
   const g = {} as PlantGenome;
-  for (const k of PLANT_TRAIT_KEYS) {
-    const pair = s[k] ?? [0, 0];
-    g[k] = [pair[0], pair[1]];
-  }
-  const hue = s.hue ?? [0, 0];
-  g.hue = [hue[0], hue[1]];
+  for (const k of PLANT_TRAIT_KEYS) g[k] = deAllele(s?.[k], PLANT_RANGE[k], 0);
+  g.hue = deHue(s?.hue);
   return g;
 }
 
-function deFields(s: SerFields): Fields {
+/**
+ * Rebuild the field grids. Light/fertility/water are closed integer ledgers, so a
+ * grid of the wrong length cannot be repaired without minting or destroying quanta —
+ * it is rejected outright (the load path reports a corrupt save). The float grids
+ * carry no ledger and are padded/zeroed instead.
+ */
+function deFields(s: SerFields, cells: number): Fields {
+  const ledger = (name: string, a: number[] | undefined): Int32Array => {
+    const arr = a ?? [];
+    if (arr.length !== cells) {
+      throw new Error(`corrupt save: field "${name}" has ${arr.length} cells, expected ${cells}`);
+    }
+    const out = Int32Array.from(arr);
+    for (let i = 0; i < out.length; i++) {
+      if (out[i] !== arr[i])
+        throw new Error(`corrupt save: field "${name}" has a non-integer cell`);
+    }
+    return out;
+  };
+  const float = (a: number[] | undefined): Float32Array => {
+    const out = new Float32Array(cells);
+    const arr = a ?? [];
+    for (let i = 0; i < cells && i < arr.length; i++) {
+      const v = arr[i] as number;
+      out[i] = Number.isFinite(v) ? v : 0;
+    }
+    return out;
+  };
   return {
-    light: Int32Array.from(s.light ?? []),
-    fertility: Int32Array.from(s.fertility ?? []),
-    water: Int32Array.from(s.water ?? []),
-    temperature: Float32Array.from(s.temperature ?? []),
-    scent: Float32Array.from(s.scent ?? []),
+    light: ledger("light", s?.light),
+    fertility: ledger("fertility", s?.fertility),
+    water: ledger("water", s?.water),
+    temperature: float(s?.temperature),
+    scent: float(s?.scent),
   };
 }
 
@@ -466,6 +547,7 @@ export function deserialize(data: SaveBlob): World {
   const config = structuredClone(blob.config);
   config.tunables = reconcileTunables(config.tunables);
   const hidden = config.hidden;
+  const arrows = arrowCount(hidden);
 
   const creatures: Creature[] = (blob.creatures ?? []).map((c) => ({
     id: c.id,
@@ -479,9 +561,10 @@ export function deserialize(data: SaveBlob): World {
     hydration: c.hydration,
     health: c.health,
     age: c.age,
-    genome: deGenome(c.genome),
+    genome: deGenome(c.genome, arrows),
     // hidden is serialized runtime state; default to a zero vector if absent.
-    hidden: c.hidden !== undefined ? Float32Array.from(c.hidden) : new Float32Array(hidden),
+    // A vector of the wrong length or with non-finite entries is padded/zeroed.
+    hidden: deHidden(c.hidden, hidden),
     // Spread-copy so two `deserialize` calls on the same blob never ALIAS the same
     // mutable `ruleState` object — ticking mutates it (hysteresis/mode/target), so a
     // shared reference would cross-corrupt two worlds loaded from one blob.
@@ -548,7 +631,7 @@ export function deserialize(data: SaveBlob): World {
     nests,
     creatureIds: creatures.map((c) => c.id),
     nextId,
-    fields: deFields(blob.fields),
+    fields: deFields(blob.fields, config.gridCols * config.gridRows),
     terrain: deTerrain(blob),
     rng,
     eventLog: (blob.eventLog ?? []).map((e) => ({ ...e })),
