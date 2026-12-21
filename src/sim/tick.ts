@@ -357,7 +357,9 @@ function senseContext(
   // referent"). `density` includes self, so subtract 1 for the neighbor count.
   senses[Sensor.LocalDensity] = Math.min(1, Math.max(0, density - 1) / (2 * t.REPRO_CROWD_LIMIT));
   senses[Sensor.LightLevel] = Math.min(1, light / t.LIGHT_SENSOR_MAX);
-  senses[Sensor.LocalTemperature] = clampUnit((temp - t.TEMP_MIN) / (t.TEMP_MAX - t.TEMP_MIN));
+  // TEMP_MIN/MAX are clamped independently, so a slider can leave an empty span.
+  const tempSpan = t.TEMP_MAX - t.TEMP_MIN;
+  senses[Sensor.LocalTemperature] = tempSpan > 0 ? clampUnit((temp - t.TEMP_MIN) / tempSpan) : 0.5;
   senses[Sensor.LocalWater] = localWater;
   senses[Sensor.LocalFertility] = Math.min(1, fertility / t.FERTILITY_CELL_MAX);
   senses[Sensor.ScentValue] = Math.min(1, scent / t.SCENT_SENSOR_MAX);

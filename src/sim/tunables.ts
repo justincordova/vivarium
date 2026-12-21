@@ -26,6 +26,7 @@ export interface TunableBounds {
 const NON_NEGATIVE: TunableBounds = { min: 0, max: Number.POSITIVE_INFINITY };
 const FRACTION: TunableBounds = { min: 0, max: 1 };
 const POSITIVE_INT: TunableBounds = { min: 1, max: Number.POSITIVE_INFINITY, integer: true };
+const REFERENT: TunableBounds = { min: 1, max: Number.POSITIVE_INFINITY };
 const COUNT: TunableBounds = { min: 0, max: Number.POSITIVE_INFINITY, integer: true };
 const ANY: TunableBounds = {
   min: Number.NEGATIVE_INFINITY,
@@ -60,7 +61,7 @@ const OVERRIDES: Readonly<Partial<Record<keyof Tunables, TunableBounds>>> = {
   PLANT_CAP_PER_CELL: COUNT,
   CREATURE_CAP: POSITIVE_INT,
   REPRO_SOFT_FRAC: FRACTION,
-  REPRO_CROWD_LIMIT: COUNT,
+  REPRO_CROWD_LIMIT: POSITIVE_INT,
   ALLEE_POP_THRESHOLD: COUNT,
   NEST_CAP: COUNT,
   TARGET_COMMIT_TICKS: COUNT,
@@ -75,7 +76,12 @@ const OVERRIDES: Readonly<Partial<Record<keyof Tunables, TunableBounds>>> = {
   HUNGRY_FRAC: FRACTION,
   THIRSTY_FRAC: FRACTION,
   CRITICAL_FRAC: FRACTION,
-  // temperatures are a signed scale
+  // sensor referents are divisors: a zero would feed the brain NaN
+  LIGHT_SENSOR_MAX: REFERENT,
+  SCENT_SENSOR_MAX: REFERENT,
+  WATER_CELL_MAX: REFERENT,
+  FERTILITY_CELL_MAX: REFERENT,
+  // temperatures are a signed scale (the sensor tolerates TEMP_MAX <= TEMP_MIN)
   TEMP_MIN: ANY,
   TEMP_MAX: ANY,
   TEMP_BASELINE: ANY,

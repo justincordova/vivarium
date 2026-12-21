@@ -4,8 +4,10 @@
  */
 
 import { makeDefaultConfig } from "@sim/config";
+import { tick } from "@sim/tick";
 import { clampTunable, sanitizeTunables, tunableBounds } from "@sim/tunables";
 import type { Tunables } from "@sim/types";
+import { createWorld } from "@sim/world";
 import { describe, expect, it } from "vitest";
 
 const numericKeys = (): (keyof Tunables)[] => {
@@ -49,5 +51,32 @@ describe("tunable bounds", () => {
     expect(out).toBe(t);
     expect(t.HEAL_COST).toBe(0);
     expect(t.TICKS_PER_DAY).toBe(defaults.TICKS_PER_DAY);
+  });
+});
+
+describe("sensor referents", () => {
+  it("the smallest legal referents and an empty temperature span keep brains finite", () => {
+    const config = makeDefaultConfig();
+    config.worldWidth = 200;
+    config.worldHeight = 200;
+    config.founderCount = 20;
+    const t = config.tunables;
+    for (const key of [
+      "LIGHT_SENSOR_MAX",
+      "SCENT_SENSOR_MAX",
+      "WATER_CELL_MAX",
+      "FERTILITY_CELL_MAX",
+      "REPRO_CROWD_LIMIT",
+    ] as const) {
+      t[key] = clampTunable(key, 0) as number;
+      expect(t[key], key).toBeGreaterThan(0);
+    }
+    t.TEMP_MIN = 20;
+    t.TEMP_MAX = 20;
+    const world = createWorld(5, config);
+    for (let i = 0; i < 20; i++) tick(world);
+    for (const c of world.creatures) {
+      for (const h of c.hidden) expect(Number.isFinite(h)).toBe(true);
+    }
   });
 });
