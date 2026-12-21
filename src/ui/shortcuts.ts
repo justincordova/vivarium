@@ -8,9 +8,8 @@
  */
 
 import { useLabStore } from "@store/useLabStore";
-import { latestFrame, type Speed, type Tool, useSimStore } from "@store/useSimStore";
+import { type Speed, type Tool, useSimStore } from "@store/useSimStore";
 import { useEffect } from "react";
-import { savePhoto } from "./photo";
 
 export type ShortcutAction =
   | { kind: "toggle" }
@@ -230,7 +229,7 @@ export function useShortcuts(
           s.setPanelsOpen(!s.panelsOpen);
           break;
         case "photo":
-          void savePhoto(latestFrame.current?.tick ?? 0);
+          s.takePhoto();
           break;
       }
     };

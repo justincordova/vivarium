@@ -13,10 +13,9 @@
  */
 
 import { useLabStore } from "@store/useLabStore";
-import { latestFrame, useSimStore } from "@store/useSimStore";
+import { useSimStore } from "@store/useSimStore";
 import { useEffect, useRef, useState } from "react";
 import { formatParam, PARAMS, type ParamDef } from "./params";
-import { savePhoto } from "./photo";
 import { shareParamsFor, shareUrl } from "./share";
 
 function ParamSlider({ def, locked }: { def: ParamDef; locked: boolean }): React.ReactElement {
@@ -307,7 +306,7 @@ export function ControlPanel(): React.ReactElement {
         </button>
         <button
           type="button"
-          onClick={() => void savePhoto(latestFrame.current?.tick ?? 0)}
+          onClick={() => useSimStore.getState().takePhoto()}
           className="ctl flex-1 px-2 py-1 text-[11px]"
           title="save what the world looks like right now as a PNG (P)"
         >

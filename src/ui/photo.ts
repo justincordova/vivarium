@@ -3,7 +3,7 @@
  *
  * The canvas is the whole picture (terrain, life, day/night tint) without the chrome, so
  * a photo is just its pixels. `SimCanvas` registers its element here on mount; the
- * control panel and the `p` shortcut call `savePhoto`.
+ * store's `takePhoto` (control panel button, `p` shortcut) calls `savePhoto`.
  */
 
 import { downloadFile } from "./share";

@@ -28,6 +28,7 @@ import type {
   WorldEvent,
 } from "@worker/protocol";
 import { create } from "zustand";
+import { savePhoto } from "../ui/photo";
 import {
   exportWorld as exportWorldFile,
   fetchColdOpen,
@@ -332,6 +333,8 @@ interface SimState {
   dismissError(): void;
   /** Export the current world as a gzipped `.viv.gz` download (Phase 5A.4). */
   exportWorld(): void;
+  /** Download the canvas as a PNG; a failure shows the export badge. */
+  takePhoto(): void;
   /** Import a `.viv.gz` file, replacing the live world (Phase 5A.4). */
   importWorld(file: File): Promise<void>;
   /** The live world, serialized (one request in flight at a time). */
@@ -606,6 +609,11 @@ export const useSimStore = create<SimState>((set, get) => ({
         // saved, which is both false and the most alarming thing the app can say.
         raiseError(e instanceof Error ? e.message : "export failed", "export");
       });
+  },
+  takePhoto() {
+    void savePhoto(latestFrame.current?.tick ?? 0).then((saved) => {
+      if (!saved) raiseError("the browser could not turn the world into a picture", "export");
+    });
   },
   async importWorld(file) {
     let blob: SaveBlob;
