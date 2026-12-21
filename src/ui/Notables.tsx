@@ -66,13 +66,17 @@ export function Notables(): React.ReactElement | null {
   if (stats === null) return null;
   const { eldest, prolific } = stats.notables;
   const bloodline = biggestBloodline(stats.population);
-  if (eldest === null && prolific === null && bloodline === null) return null;
+  if (eldest === null && prolific === null && bloodline === null && spotlight === null) {
+    return null;
+  }
   const follow = (id: number): void => {
     inspect(id);
     setFollow(id);
   };
   return (
-    <div className="mt-3 border-t border-[rgb(var(--panel-border)/0.2)] pt-2">
+    <div
+      className={`mt-3 border-t border-[rgb(var(--panel-border)/0.2)] pt-2 ${eldest === null && prolific === null && bloodline === null ? "md:hidden" : ""}`}
+    >
       <div className="mb-1 text-[10px] font-medium uppercase tracking-widest text-[var(--fg-mute)]">
         notables
       </div>

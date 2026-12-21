@@ -195,7 +195,11 @@ export function ControlPanel(): React.ReactElement {
           onBlur={commitSeed}
           onKeyDown={(e) => {
             if (e.key === "Enter") commitSeed();
-            if (e.key === "Escape") setSeedText(String(seed));
+            if (e.key === "Escape" && seedText !== String(seed)) {
+              // Undoing the typing is this Esc's whole job; a second one closes a layer.
+              e.stopPropagation();
+              setSeedText(String(seed));
+            }
           }}
           className="field tabular w-14 px-1.5 py-0.5 text-xs"
           aria-label="seed for the next new world"

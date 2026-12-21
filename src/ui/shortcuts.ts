@@ -134,9 +134,16 @@ function isRange(target: EventTarget | null): boolean {
 }
 
 /**
+ * Whether focus last arrived by pointer rather than Tab. `:focus-visible` can't answer
+ * this at keydown time: Chromium marks the element keyboard-focused just before it
+ * delivers the very key press we are judging.
+ */
+let focusFromPointer = false;
+
+/**
  * Space presses a control the user reached by keyboard; the play/pause shortcut must not
- * steal it. A control merely left focused by a mouse click (`:focus-visible` false) does
- * not count — there Space still means play/pause, and the shortcut swallows the click.
+ * steal it. A control merely left focused by a mouse click does not count — there Space
+ * still means play/pause, and the shortcut swallows the click.
  */
 function isKeyboardFocusedControl(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -145,12 +152,7 @@ function isKeyboardFocusedControl(target: EventTarget | null): boolean {
     target.tagName === "A" ||
     target.tagName === "INPUT" ||
     target.getAttribute("role") === "button";
-  if (!control) return false;
-  try {
-    return target.matches(":focus-visible");
-  } catch {
-    return true;
-  }
+  return control && !focusFromPointer;
 }
 
 /** A dialog's own controls (the Laboratory's) take keys for themselves, not the world. */
@@ -294,7 +296,19 @@ export function useShortcuts(
           break;
       }
     };
+    const onPointer = (): void => {
+      focusFromPointer = true;
+    };
+    const onTab = (e: KeyboardEvent): void => {
+      if (e.key === "Tab") focusFromPointer = false;
+    };
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("keydown", onTab, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onTab, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [enabled, helpOpen, setHelp]);
 }

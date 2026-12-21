@@ -85,6 +85,8 @@ export function SimCanvas(): React.ReactElement {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new world clears the note
   useEffect(() => {
     setDeathNote(null);
+    // Ids repeat across worlds, so an age seen in the old one must not be quoted here.
+    followAge.current = null;
   }, [worldEpoch]);
 
   useEffect(() => {

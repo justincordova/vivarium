@@ -60,7 +60,9 @@ export function Landing(): React.ReactElement | null {
     >
       <span className="block">Resume your world</span>
       {savedAt !== null && (
-        <span className="mt-0.5 block text-[11px] tracking-normal text-[var(--fg-mute)]">
+        <span
+          className={`mt-0.5 block text-[11px] tracking-normal ${resumeFirst ? "text-[var(--accent-ink)] opacity-80" : "text-[var(--fg-mute)]"}`}
+        >
           {describeSavedWorld(savedAt, Date.now())}
         </span>
       )}
