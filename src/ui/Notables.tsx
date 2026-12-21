@@ -6,6 +6,7 @@
 
 import { useSimStore } from "@store/useSimStore";
 import { lineageHue } from "@worker/lineageHue";
+import { bloodlineName } from "./narrate";
 
 /** The bloodline with the most living members (ties go to the lower root). */
 export function biggestBloodline(
@@ -96,7 +97,7 @@ export function Notables(): React.ReactElement | null {
           <Row
             label="biggest bloodline"
             hue={lineageHue(bloodline.lineage)}
-            detail={`${bloodline.count} alive`}
+            detail={`${bloodlineName(bloodline.lineage)} · ${bloodline.count} alive`}
             title="Highlight the largest bloodline and follow its eldest member"
             onClick={() => locateLineage(bloodline.lineage)}
           />

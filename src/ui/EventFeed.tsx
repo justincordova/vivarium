@@ -20,7 +20,7 @@
 
 import { useSimStore } from "@store/useSimStore";
 import { lineageHue } from "@worker/lineageHue";
-import { narrate } from "./narrate";
+import { bloodlineName, narrate } from "./narrate";
 
 /** The colour dot that ties an entry to what the player can see on the canvas. */
 function HueDot({ hue }: { hue: number }): React.ReactElement {
@@ -58,7 +58,7 @@ export function EventFeed(): React.ReactElement {
             onClick={clearSpotlight}
           >
             <HueDot hue={lineageHue(spotlight)} />
-            bloodline highlighted ✕
+            {bloodlineName(spotlight)} highlighted ✕
           </button>
         )}
       </div>

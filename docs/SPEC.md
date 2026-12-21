@@ -1472,7 +1472,9 @@ efficiently.
   line is dimmed (the frame carries each creature's lineage root) until Esc or a world
   swap clears it. The HUD's **notables** (eldest creature, biggest living family,
   biggest bloodline — carried on the stats cadence) are the same kind of shortcut, so
-  there is always something to follow without hunting for it.
+  there is always something to follow without hunting for it. Hue names repeat across
+  dozens of bloodlines, so each also wears a family name hashed from its root id ("the
+  amber Vessa bloodline") — stable across views and sessions, never stored.
 - **Keyboard first.** Space play/pause, → step (shift: 100), 1–4 speed, i/s/x/[/] tools,
   g science mode, l laboratory, h panels, p photo (the canvas as a PNG), + − 0 zoom and fit, ? help, Esc to
   clear. Shortcuts are listed in the

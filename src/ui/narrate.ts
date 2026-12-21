@@ -13,7 +13,9 @@
  *     player cannot act on. The renderer tints a bloodline's nests by its lineage hue
  *     (creatures wear their own drifting colour gene), and clicking the entry spotlights
  *     its members, so "the amber bloodline" both reads as English *and* can be found.
- *     Raw ids remain in science mode, where they are the right answer.
+ *     Hues repeat across dozens of bloodlines, so each also carries a family name grown
+ *     from its id ("the amber Vessa bloodline") — a name, not a key. Raw ids remain in
+ *     science mode, where they are the right answer.
  *  2. **Never claim a fact the sim does not track.** The design sketch imagined "3
  *     offspring"; nothing counts offspring, so the card does not say it. Everything
  *     below is derived from the genome, the vitals, or the action histogram.
@@ -46,9 +48,44 @@ export function hueName(hue: number): string {
   return "crimson";
 }
 
+// Syllables for bloodline names. Soft, pronounceable, and free of real words on purpose.
+const NAME_ONSETS = "b br c d dr f g h k l m n p r s sh t th v w z".split(" ");
+const NAME_VOWELS = "a e i o u ae ia ou".split(" ");
+const NAME_CODAS = "n r l s th sk x m ra wen".split(" ");
+
+function pick<T>(list: readonly T[], n: number): T {
+  return list[n % list.length] as T;
+}
+
+/**
+ * A bloodline's family name, grown from its root id so it is the same in every view and
+ * every session ("Vessa", "Thorin"). Hue names alone repeat — a mature world has dozens of
+ * green bloodlines — so the chronicle pairs the two: "the green Vessa bloodline".
+ */
+export function bloodlineName(lineage: number): string {
+  let h = Math.imul((lineage | 0) ^ 0x5bd1e995, 0x9e3779b1);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  let n = h >>> 0;
+  const parts: string[] = [];
+  for (const list of [NAME_ONSETS, NAME_VOWELS, NAME_ONSETS, NAME_VOWELS, NAME_CODAS]) {
+    parts.push(pick(list, n));
+    n = Math.floor(n / list.length);
+  }
+  const name = parts.join("");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** "the amber Vessa bloodline" — or just "the Vessa bloodline" when the hue is unknown. */
+export function bloodlinePhrase(lineage: number, hue: number): string {
+  const colour = hueName(hue);
+  return `the ${colour === "" ? "" : `${colour} `}${bloodlineName(lineage)} bloodline`;
+}
+
 /** Turn one resolved world event into a sentence. */
 export function narrate(e: WorldEvent): string {
-  const who = `the ${hueName(e.hue)} bloodline`;
+  const who = bloodlinePhrase(e.lineage, e.hue);
   const body = ((): string => {
     switch (e.kind) {
       case "silence":
@@ -150,7 +187,9 @@ export function familyLine(f: Family): string {
     f.children === 0
       ? "no living children"
       : `${f.children} living ${f.children === 1 ? "child" : "children"}`;
-  const kin = f.kin <= 1 ? "last of its bloodline" : `1 of ${f.kin} in its bloodline`;
+  const name = bloodlineName(f.lineage);
+  const kin =
+    f.kin <= 1 ? `last of the ${name} bloodline` : `1 of ${f.kin} in the ${name} bloodline`;
   return `${children} · ${kin}`;
 }
 

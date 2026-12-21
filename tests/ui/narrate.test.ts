@@ -15,6 +15,8 @@ import { maxEnergy, maxHealth, maxHydration, tick } from "@sim/tick";
 import type { Creature } from "@sim/types";
 import { createWorld } from "@sim/world";
 import {
+  bloodlineName,
+  bloodlinePhrase,
   describeBehavior,
   describeCondition,
   describeKind,
@@ -95,7 +97,7 @@ describe("narrate", () => {
       "in the northern forest",
     );
     const unsited = narrate(event({ kind: "home", place: "" }));
-    expect(unsited).toBe("The amber bloodline built a home.");
+    expect(unsited).toBe(`The amber ${bloodlineName(event({}).lineage)} bloodline built a home.`);
   });
 
   it("writes sentences, not fragments — every line is capitalized", () => {
@@ -225,14 +227,35 @@ describe("describeBehavior", () => {
 
 describe("familyLine", () => {
   it("reads children and bloodline in plain words, with singulars and the last survivor", () => {
+    const name = bloodlineName(1);
     expect(familyLine({ lineage: 1, children: 0, kin: 1 })).toBe(
-      "no living children · last of its bloodline",
+      `no living children · last of the ${name} bloodline`,
     );
     expect(familyLine({ lineage: 1, children: 1, kin: 2 })).toBe(
-      "1 living child · 1 of 2 in its bloodline",
+      `1 living child · 1 of 2 in the ${name} bloodline`,
     );
     expect(familyLine({ lineage: 1, children: 4, kin: 30 })).toBe(
-      "4 living children · 1 of 30 in its bloodline",
+      `4 living children · 1 of 30 in the ${name} bloodline`,
     );
+  });
+});
+
+describe("bloodlineName", () => {
+  it("is a stable, capitalised word for each lineage", () => {
+    for (let id = 0; id < 200; id++) {
+      const name = bloodlineName(id);
+      expect(name).toBe(bloodlineName(id));
+      expect(name).toMatch(/^[A-Z][a-z]{3,11}$/);
+    }
+  });
+
+  it("tells hundreds of neighbouring bloodlines apart", () => {
+    const names = new Set<string>();
+    for (let id = 1; id <= 500; id++) names.add(bloodlineName(id));
+    expect(names.size).toBeGreaterThan(490);
+  });
+
+  it("pairs the hue with the name in event sentences", () => {
+    expect(bloodlinePhrase(7, 30)).toBe(`the amber ${bloodlineName(7)} bloodline`);
   });
 });
