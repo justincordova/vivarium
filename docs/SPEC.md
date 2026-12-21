@@ -1437,9 +1437,11 @@ efficiently.
 - **A real front door.** The app opens on a welcoming landing screen (a live,
   dimmed sim rendering behind it) whose primary action — "Enter the living world" —
   drops the visitor into the **pre-evolved cold open** (emergence, not an empty
-  founder world). Secondary "Start a fresh world" (evolution from scratch, honestly
-  labeled) and "Continue" (shown only when a save exists) are offered. A shared-URL
-  deep link skips the landing and enters that world directly. The world source is
+  founder world). When a save exists, "Resume your world" becomes the primary action
+  (subtitled with the tick it reached and how long ago it was left) and replacing it
+  takes a confirming second click. A shared-URL deep link skips the landing and enters
+  that world directly — unless a save exists, in which case the landing offers the
+  shared world first rather than silently overwriting the save. The world source is
   chosen by the caller via an additive `boot` source selector (`continue` /
   `cold-open` / `fresh`); an absent selector preserves the historical precedence
   (saved > cold-open > founders). *(This supersedes the earlier boot-straight-in

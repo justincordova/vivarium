@@ -7,7 +7,8 @@ is scripted: hunting, herding, nesting and niche-splitting emerge from selection
 at all.
 
 Close the tab and the world waits for you. When you come back it has run on for a while,
-and a short report tells you which bloodlines rose and fell while you were gone.
+and a short report tells you which bloodlines rose and fell while you were gone. The
+landing page says how long ago you left and how far the world had got.
 
 ## What you can do
 
@@ -16,8 +17,9 @@ and a short report tells you which bloodlines rose and fell while you were gone.
   bloodline. Follow it with the camera, or jump straight to the world's notables: its
   eldest creature, biggest family and biggest bloodline.
 - **Read the chronicle.** The event feed narrates booms, collapses, new homes and
-  extinctions in plain language, and every bloodline has its own family name. Click an entry to find and follow a living member of that
-  bloodline; the rest of the world dims so the whole line stands out.
+  extinctions in plain language, and every bloodline has its own family name. Click an
+  entry to find and follow a living member of that bloodline; the rest of the world dims
+  so the whole line stands out. The HUD keeps the calendar: day, season and night.
 - **Intervene.** Spawn, delete, edit genes, add or drain water, and change world
   settings such as mutation rate or plant growth. In **terrarium mode** those powers cost
   influence, which refills slowly.
