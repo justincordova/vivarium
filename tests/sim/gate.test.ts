@@ -86,10 +86,9 @@ describe("Phase 1 exit gate — default world oscillates and diversifies", () =>
       if (world.creatures.length > 0 && mean > 20 && meanSpecies > 3) healthy++;
     }
 
-    // A majority of seeds must pass, not every one: trajectories are bit-exact only on
-    // one engine and platform (SPEC §Determinism), and the same seed that thrives on
-    // one machine has been seen to collapse in CI's Linux build. A balance regression
-    // moves every seed; one chaotic outlier is noise.
+    // A majority of seeds must pass, not every one: a balance regression moves every
+    // seed, while one seed collapsing is the same chaos the median CV absorbs (a
+    // one-line rule change can tip any single trajectory over the edge).
     expect(healthy, outcomes.join("; ")).toBeGreaterThanOrEqual(2);
 
     // Non-stagnant: the population varies over the window rather than pinning to a flat
