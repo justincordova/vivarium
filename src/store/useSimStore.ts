@@ -282,6 +282,8 @@ interface SimState {
    * one measured to collapse. The landing screen says so instead of silently serving it.
    */
   saveIsStale: boolean;
+  /** When that save was written (tick + wall-clock), for the landing's "Resume" line. */
+  savedAt: { tick: number; at: number } | null;
   /**
    * Science mode (Living World): OFF by default, showing a newcomer the world itself —
    * population, the event feed, a plain-language creature card. ON reveals the research
@@ -424,6 +426,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   hasSave: false,
   saveProbed: false,
   saveIsStale: false,
+  savedAt: null,
   scienceMode: readSciencePref(),
   panelsOpen: panelsFitByDefault(),
   terrarium: readTerrariumPref(),
@@ -829,8 +832,13 @@ export function startWorker(): Worker {
   const shared = typeof location !== "undefined" ? parseHash(location.hash) : null;
   useSimStore.setState({ sharedLink: shared });
   void savedWorldStatus()
-    .then(({ exists, stale }) => {
-      useSimStore.setState({ hasSave: exists, saveProbed: true, saveIsStale: stale });
+    .then(({ exists, stale, saved }) => {
+      useSimStore.setState({
+        hasSave: exists,
+        saveProbed: true,
+        saveIsStale: stale,
+        savedAt: saved,
+      });
       // Only from the landing: the visitor may already have chosen a world while the
       // storage probe was in flight.
       const s = useSimStore.getState();

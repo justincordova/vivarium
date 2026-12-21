@@ -382,6 +382,7 @@ describe("savedWorldStatus (landing 'your world is from an older version' notice
     expect(await savedWorldStatus(store, w.config.worldWidth)).toEqual({
       exists: true,
       stale: false,
+      saved: { tick: w.tick, at: 1000 },
     });
   });
 
@@ -390,7 +391,7 @@ describe("savedWorldStatus (landing 'your world is from an older version' notice
     // A world from before the 400×400 rebalance (docs/findings/world-scale-oscillation.md).
     const old = createWorld(9, makeConfig({ worldWidth: 1000, worldHeight: 1000 }));
     await autosave(store, old, null, 1000);
-    expect(await savedWorldStatus(store, 400)).toEqual({ exists: true, stale: true });
+    expect(await savedWorldStatus(store, 400)).toMatchObject({ exists: true, stale: true });
   });
 
   /**
@@ -404,11 +405,23 @@ describe("savedWorldStatus (landing 'your world is from an older version' notice
     const meta = (await store.get<Meta>(META_KEY)) as Meta;
     delete meta.worldWidth;
     await store.set(META_KEY, meta);
-    expect(await savedWorldStatus(store, 400)).toEqual({ exists: true, stale: true });
+    expect(await savedWorldStatus(store, 400)).toMatchObject({ exists: true, stale: true });
+  });
+
+  it("drops a save moment it cannot trust", async () => {
+    const store = memStore();
+    await autosave(store, createWorld(9, makeConfig({})), null, 1000);
+    const meta = (await store.get<Meta>(META_KEY)) as Meta;
+    await store.set(META_KEY, { ...meta, lastSavedRealTime: Number.NaN });
+    expect((await savedWorldStatus(store, 400)).saved).toBeNull();
   });
 
   it("reports no save on an empty store", async () => {
-    expect(await savedWorldStatus(memStore(), 400)).toEqual({ exists: false, stale: false });
+    expect(await savedWorldStatus(memStore(), 400)).toEqual({
+      exists: false,
+      stale: false,
+      saved: null,
+    });
   });
 
   /** "Absent" would license a fresh world whose autosaves overwrite slots that may be intact. */
@@ -419,6 +432,10 @@ describe("savedWorldStatus (landing 'your world is from an older version' notice
       },
       set: async () => {},
     };
-    expect(await savedWorldStatus(throwingStore, 400)).toEqual({ exists: true, stale: false });
+    expect(await savedWorldStatus(throwingStore, 400)).toEqual({
+      exists: true,
+      stale: false,
+      saved: null,
+    });
   });
 });

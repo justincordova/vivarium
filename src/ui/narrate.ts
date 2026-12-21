@@ -227,3 +227,24 @@ export function describeBehavior(c: Creature): string {
   if (bestSlot < 0 || best < BEHAVIOR_MIN) return "Still just wandering.";
   return BEHAVIOR_PHRASE[bestSlot] ?? "Still just wandering.";
 }
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+function plural(n: number, unit: string): string {
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+/** Rough wall-clock distance, the way a person would say it: "3 days ago". */
+export function timeAgo(ms: number): string {
+  if (!(ms >= MINUTE)) return "just now";
+  if (ms < HOUR) return `${plural(Math.floor(ms / MINUTE), "minute")} ago`;
+  if (ms < DAY) return `${plural(Math.floor(ms / HOUR), "hour")} ago`;
+  return `${plural(Math.floor(ms / DAY), "day")} ago`;
+}
+
+/** The landing's one-line memory of a save: "tick 48,200 · left 3 days ago". */
+export function describeSavedWorld(saved: { tick: number; at: number }, now: number): string {
+  return `tick ${saved.tick.toLocaleString("en-US")} · left ${timeAgo(now - saved.at)}`;
+}

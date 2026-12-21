@@ -14,12 +14,14 @@
 
 import { useSimStore } from "@store/useSimStore";
 import { useEffect, useState } from "react";
+import { describeSavedWorld } from "./narrate";
 
 export function Landing(): React.ReactElement | null {
   const phase = useSimStore((s) => s.phase);
   const hasSave = useSimStore((s) => s.hasSave);
   const saveIsStale = useSimStore((s) => s.saveIsStale);
   const saveProbed = useSimStore((s) => s.saveProbed);
+  const savedAt = useSimStore((s) => s.savedAt);
   const sharedLink = useSimStore((s) => s.sharedLink);
   const bootWorld = useSimStore((s) => s.bootWorld);
   const [confirmNew, setConfirmNew] = useState(false);
@@ -56,7 +58,12 @@ export function Landing(): React.ReactElement | null {
       onClick={() => bootWorld("continue")}
       className={`${resumeFirst ? "btn-accent py-3.5" : "btn-ghost py-3"} min-w-[16rem] px-8 text-base tracking-wide`}
     >
-      Resume your world
+      <span className="block">Resume your world</span>
+      {savedAt !== null && (
+        <span className="mt-0.5 block text-[11px] tracking-normal text-[var(--fg-mute)]">
+          {describeSavedWorld(savedAt, Date.now())}
+        </span>
+      )}
     </button>
   );
 

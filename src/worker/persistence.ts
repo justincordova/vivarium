@@ -194,16 +194,34 @@ export async function hasSavedWorld(store: KeyValStore = idbStore): Promise<bool
 export async function savedWorldStatus(
   store: KeyValStore = idbStore,
   currentWorldWidth: number = defaultConfig.worldWidth,
-): Promise<{ exists: boolean; stale: boolean }> {
+): Promise<SavedWorldStatus> {
   try {
     const meta = await store.get<Meta>(META_KEY);
-    if (meta === undefined) return { exists: false, stale: false };
+    if (meta === undefined) return { exists: false, stale: false, saved: null };
     // A save with no stamped width predates the field, and therefore predates the
     // rebalance that introduced it.
-    return { exists: true, stale: meta.worldWidth !== currentWorldWidth };
+    return {
+      exists: true,
+      stale: meta.worldWidth !== currentWorldWidth,
+      saved: savedMoment(meta),
+    };
   } catch {
-    return { exists: true, stale: false };
+    return { exists: true, stale: false, saved: null };
   }
+}
+
+/** What the landing knows about a save without opening it. */
+export interface SavedWorldStatus {
+  exists: boolean;
+  stale: boolean;
+  /** The tick and wall-clock of the newest save, or null if unknown or implausible. */
+  saved: { tick: number; at: number } | null;
+}
+
+function savedMoment(meta: Meta): { tick: number; at: number } | null {
+  const { savedTick: tick, lastSavedRealTime: at } = meta;
+  if (!Number.isFinite(tick) || tick < 0 || !Number.isFinite(at) || at <= 0) return null;
+  return { tick, at };
 }
 
 /**

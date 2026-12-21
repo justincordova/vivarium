@@ -20,9 +20,11 @@ import {
   describeBehavior,
   describeCondition,
   describeKind,
+  describeSavedWorld,
   familyLine,
   hueName,
   narrate,
+  timeAgo,
 } from "@ui/narrate";
 import type { WorldEvent } from "@worker/protocol";
 import { describe, expect, it } from "vitest";
@@ -257,5 +259,26 @@ describe("bloodlineName", () => {
 
   it("pairs the hue with the name in event sentences", () => {
     expect(bloodlinePhrase(7, 30)).toBe(`the amber ${bloodlineName(7)} bloodline`);
+  });
+});
+
+describe("timeAgo / describeSavedWorld", () => {
+  it("rounds down to the largest whole unit and says singulars properly", () => {
+    expect(timeAgo(30_000)).toBe("just now");
+    expect(timeAgo(60_000)).toBe("1 minute ago");
+    expect(timeAgo(59 * 60_000)).toBe("59 minutes ago");
+    expect(timeAgo(2 * 3_600_000 + 1)).toBe("2 hours ago");
+    expect(timeAgo(3 * 86_400_000)).toBe("3 days ago");
+  });
+
+  it("treats a clock that ran backwards or NaN as just now", () => {
+    expect(timeAgo(-5_000_000)).toBe("just now");
+    expect(timeAgo(Number.NaN)).toBe("just now");
+  });
+
+  it("describes a save by its tick and how long ago it was left", () => {
+    expect(describeSavedWorld({ tick: 48_200, at: 1_000 }, 1_000 + 86_400_000)).toBe(
+      "tick 48,200 · left 1 day ago",
+    );
   });
 });
