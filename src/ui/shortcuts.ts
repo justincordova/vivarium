@@ -158,6 +158,31 @@ function inDialog(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest("[role=dialog]") !== null;
 }
 
+/** Where a key press landed, as far as deciding who owns it goes. */
+export interface KeyTarget {
+  /** A text field, select or contenteditable: it is typing. */
+  editable: boolean;
+  /** A slider, which moves itself with arrows/Home/End/PageUp/PageDown. */
+  range: boolean;
+  /** Inside a dialog (the Laboratory), whose controls take keys for themselves. */
+  inDialog: boolean;
+  /** A button/link/input the user reached by keyboard, which Space should press. */
+  keyboardControl: boolean;
+}
+
+/**
+ * Whether a resolved shortcut is the app's to act on, or belongs to the focused element.
+ * Esc always means "close", even from inside a field or a dialog; `l` also closes the
+ * Laboratory from inside its own panel. Everything else yields to the focused control.
+ */
+export function appOwnsKey(key: string, action: ShortcutAction, target: KeyTarget): boolean {
+  if (target.range && RANGE_KEYS.has(key)) return false;
+  const closes = action.kind === "escape" || (action.kind === "lab" && target.inDialog);
+  if (target.editable ? action.kind !== "escape" : !closes && target.inDialog) return false;
+  if (action.kind === "toggle" && target.keyboardControl) return false;
+  return true;
+}
+
 /** What one Esc press closes: only the topmost layer, so closing the legend doesn't also
  * throw away the creature you were reading. */
 export type EscapeLayer = "lab" | "help" | "tool" | "selection" | null;
@@ -197,15 +222,15 @@ export function useShortcuts(
         }
         return;
       }
-      // A focused slider owns its own keyboard: arrows and Home/End move it.
-      if (isRange(e.target) && RANGE_KEYS.has(e.key)) return;
       const action = resolveShortcut(e);
       if (action === null) return;
-      // Esc always means "close", even from inside a field or a dialog; `l` also closes
-      // the Laboratory from inside its own panel. Everything else belongs to the field.
-      const closes = action.kind === "escape" || (action.kind === "lab" && inDialog(e.target));
-      if (isEditable(e.target) ? action.kind !== "escape" : !closes && inDialog(e.target)) return;
-      if (action.kind === "toggle" && isKeyboardFocusedControl(e.target)) return;
+      const owned = appOwnsKey(e.key, action, {
+        editable: isEditable(e.target),
+        range: isRange(e.target),
+        inDialog: inDialog(e.target),
+        keyboardControl: isKeyboardFocusedControl(e.target),
+      });
+      if (!owned) return;
       e.preventDefault();
       switch (action.kind) {
         case "toggle":

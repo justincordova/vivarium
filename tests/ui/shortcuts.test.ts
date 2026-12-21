@@ -2,7 +2,13 @@
  * shortcuts.test.ts — the keyboard map (src/ui/shortcuts.ts). Pure resolver, Node env.
  */
 
-import { escapeLayer, resolveShortcut, SHORTCUT_HELP } from "@ui/shortcuts";
+import {
+  appOwnsKey,
+  escapeLayer,
+  type KeyTarget,
+  resolveShortcut,
+  SHORTCUT_HELP,
+} from "@ui/shortcuts";
 import { ZOOM_STEP } from "@ui/view";
 import { describe, expect, it } from "vitest";
 
@@ -105,5 +111,48 @@ describe("escapeLayer", () => {
 
   it("does nothing when nothing is open", () => {
     expect(escapeLayer(base)).toBeNull();
+  });
+});
+
+describe("appOwnsKey", () => {
+  const plain: KeyTarget = {
+    editable: false,
+    range: false,
+    inDialog: false,
+    keyboardControl: false,
+  };
+  const own = (key: string, target: Partial<KeyTarget> = {}): boolean => {
+    const action = resolveShortcut({ key });
+    if (action === null) throw new Error(`unbound key ${key}`);
+    return appOwnsKey(key, action, { ...plain, ...target });
+  };
+
+  it("takes every shortcut over the bare world", () => {
+    for (const key of [" ", "ArrowRight", "1", "s", "Escape", "?", "l", "+"]) {
+      expect(own(key)).toBe(true);
+    }
+  });
+
+  it("lets a text field keep everything but Esc", () => {
+    expect(own("s", { editable: true })).toBe(false);
+    expect(own(" ", { editable: true })).toBe(false);
+    expect(own("Escape", { editable: true })).toBe(true);
+  });
+
+  it("lets a focused slider keep its arrows but not the other shortcuts", () => {
+    expect(own("ArrowRight", { range: true })).toBe(false);
+    expect(own("2", { range: true })).toBe(true);
+  });
+
+  it("lets a dialog keep its keys except the ones that close it", () => {
+    expect(own(" ", { inDialog: true })).toBe(false);
+    expect(own("Escape", { inDialog: true })).toBe(true);
+    expect(own("l", { inDialog: true })).toBe(true);
+  });
+
+  it("lets Space press a keyboard-focused control, but not one left focused by a click", () => {
+    expect(own(" ", { keyboardControl: true })).toBe(false);
+    expect(own("1", { keyboardControl: true })).toBe(true);
+    expect(own(" ", { keyboardControl: false })).toBe(true);
   });
 });
