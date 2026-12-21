@@ -17,8 +17,9 @@ import { INFLUENCE_COST_DELETE } from "@sim/constants";
 import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import type { Creature } from "@sim/types";
 import { useSimStore } from "@store/useSimStore";
+import { lineageHue } from "@worker/lineageHue";
 import { useState } from "react";
-import { describeBehavior, describeCondition, describeKind } from "./narrate";
+import { describeBehavior, describeCondition, describeKind, familyLine } from "./narrate";
 
 function num(n: number, digits = 2): string {
   if (!Number.isFinite(n)) return "—";
@@ -142,6 +143,10 @@ function GeneRow({
 export function Inspector(): React.ReactElement | null {
   const inspected = useSimStore((s) => s.inspected);
   const caps = useSimStore((s) => s.inspectedCaps);
+  const family = useSimStore((s) => s.inspectedFamily);
+  const spotlight = useSimStore((s) => s.spotlight);
+  const spotlightLineage = useSimStore((s) => s.spotlightLineage);
+  const clearSpotlight = useSimStore((s) => s.clearSpotlight);
   const goneAt = useSimStore((s) => s.inspectedGoneAt);
   const terrarium = useSimStore((s) => s.terrarium);
   const influence = useSimStore((s) => s.stats?.influence ?? 0);
@@ -158,6 +163,7 @@ export function Inspector(): React.ReactElement | null {
 
   const following = followId === inspected.id;
   const gone = goneAt !== null;
+  const highlighted = family !== null && spotlight === family.lineage;
 
   return (
     <div className="panel w-72 shrink-0 p-3">
@@ -202,6 +208,24 @@ export function Inspector(): React.ReactElement | null {
           {inspected.parentId === null ? "a founder" : "born here"} · {num(inspected.age, 0)} ticks
           old
         </p>
+        {family !== null && !gone && (
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <p className="text-[11px] leading-snug text-[var(--fg-dim)]">{familyLine(family)}</p>
+            <button
+              type="button"
+              onClick={() => (highlighted ? clearSpotlight() : spotlightLineage(family.lineage))}
+              aria-pressed={highlighted}
+              className="flex shrink-0 items-center gap-1 text-[10px] uppercase tracking-wide text-[var(--fg-mute)] hover:text-[var(--fg)]"
+              title="fade every creature outside this bloodline"
+            >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: `hsl(${lineageHue(family.lineage)} 70% 60%)` }}
+              />
+              {highlighted ? "unhighlight" : "highlight kin"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Raw vitals: the same facts the card states in prose, for anyone who wants the

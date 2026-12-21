@@ -25,6 +25,7 @@ import {
   applySetParam,
   applySpawn,
   eldestOfLineage,
+  familyOf,
 } from "./commands";
 import {
   buildRenderFrame,
@@ -108,6 +109,7 @@ function postWatched(): void {
       t: "creature",
       data: c,
       caps: { energy: maxEnergy(c, t), hydration: maxHydration(c, t), health: maxHealth(c, t) },
+      family: familyOf(world, c),
     });
   } else {
     watchedId = null;

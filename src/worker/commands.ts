@@ -21,7 +21,7 @@ import { registerLineage } from "@sim/history";
 import { clampTunable } from "@sim/tunables";
 import type { Allele, Corpse, Creature, Genome, Tunables, World } from "@sim/types";
 import { seedBrainWiring } from "@sim/world";
-import type { GenomePatch, PaintField, SpawnSpec } from "./protocol";
+import type { Family, GenomePatch, PaintField, SpawnSpec } from "./protocol";
 
 /** Grid cell index for a world position (mirrors sim's cellIndexOf/cellIndex). */
 export function cellIndexOf(world: World, x: number, y: number): number {
@@ -43,6 +43,21 @@ export function eldestOfLineage(world: World, lineage: number): number | null {
     if (best === null || c.age > best.age || (c.age === best.age && c.id < best.id)) best = c;
   }
   return best === null ? null : best.id;
+}
+
+/**
+ * Where a creature stands in its family right now: its founder lineage, how many of its
+ * children are alive, and how many living creatures share its bloodline (itself included).
+ */
+export function familyOf(world: World, c: Creature): Family {
+  const lineage = world.lineageRoots[c.id] ?? c.id;
+  let children = 0;
+  let kin = 0;
+  for (const o of world.creatures) {
+    if (o.parentId === c.id) children++;
+    if ((world.lineageRoots[o.id] ?? o.id) === lineage) kin++;
+  }
+  return { lineage, children, kin };
 }
 
 function clamp(v: number, lo: number, hi: number): number {

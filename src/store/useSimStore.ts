@@ -18,6 +18,7 @@ import { savedWorldStatus } from "@worker/persistence";
 import type {
   Command,
   Event,
+  Family,
   GenomePatch,
   PaintField,
   RenderFrame,
@@ -194,6 +195,8 @@ interface SimState {
   inspected: Creature | null;
   /** The watched creature's capacities, reported alongside it (null when none). */
   inspectedCaps: VitalCaps | null;
+  /** The watched creature's living family, reported alongside it (null when none). */
+  inspectedFamily: Family | null;
   /**
    * Set when the watched creature left the world (died or was removed): the tick it was
    * last missed at. The card stays up as an epilogue, with its last known state.
@@ -315,6 +318,8 @@ interface SimState {
   setFollow(id: number | null): void;
   /** Find a living member of a founder lineage, then inspect and follow it. */
   locateLineage(lineage: number): void;
+  /** Fade every creature outside bloodline `lineage`, without moving the camera. */
+  spotlightLineage(lineage: number): void;
   /** Stop spotlighting a bloodline. */
   clearSpotlight(): void;
   setCatchupEnabled(enabled: boolean): void;
@@ -394,6 +399,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   topLineages: [],
   inspected: null,
   inspectedCaps: null,
+  inspectedFamily: null,
   inspectedGoneAt: null,
   ready: false,
   params: {},
@@ -552,6 +558,9 @@ export const useSimStore = create<SimState>((set, get) => ({
   clearSpotlight() {
     set({ spotlight: null });
   },
+  spotlightLineage(lineage) {
+    set({ spotlight: lineage });
+  },
   setCatchupEnabled(enabled) {
     writeCatchupPref(enabled);
     send({ t: "setCatchup", enabled });
@@ -687,6 +696,7 @@ export function startWorker(): Worker {
         useSimStore.setState({
           inspected: msg.data,
           inspectedCaps: msg.caps,
+          inspectedFamily: msg.family,
           inspectedGoneAt: null,
         });
         break;

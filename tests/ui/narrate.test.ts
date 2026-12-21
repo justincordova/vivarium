@@ -14,7 +14,14 @@ import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import { maxEnergy, maxHealth, maxHydration, tick } from "@sim/tick";
 import type { Creature } from "@sim/types";
 import { createWorld } from "@sim/world";
-import { describeBehavior, describeCondition, describeKind, hueName, narrate } from "@ui/narrate";
+import {
+  describeBehavior,
+  describeCondition,
+  describeKind,
+  familyLine,
+  hueName,
+  narrate,
+} from "@ui/narrate";
 import type { WorldEvent } from "@worker/protocol";
 import { describe, expect, it } from "vitest";
 
@@ -213,5 +220,19 @@ describe("describeBehavior", () => {
       };
       expect(describeCondition(c, own).endsWith(".")).toBe(true);
     }
+  });
+});
+
+describe("familyLine", () => {
+  it("reads children and bloodline in plain words, with singulars and the last survivor", () => {
+    expect(familyLine({ lineage: 1, children: 0, kin: 1 })).toBe(
+      "no living children · last of its bloodline",
+    );
+    expect(familyLine({ lineage: 1, children: 1, kin: 2 })).toBe(
+      "1 living child · 1 of 2 in its bloodline",
+    );
+    expect(familyLine({ lineage: 1, children: 4, kin: 30 })).toBe(
+      "4 living children · 1 of 30 in its bloodline",
+    );
   });
 });

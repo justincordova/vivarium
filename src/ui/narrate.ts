@@ -22,7 +22,7 @@
 import { CRITICAL_FRAC, HUNGRY_FRAC, THIRSTY_FRAC } from "@sim/constants";
 import { TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import type { Creature } from "@sim/types";
-import type { VitalCaps, WorldEvent } from "@worker/protocol";
+import type { Family, VitalCaps, WorldEvent } from "@worker/protocol";
 
 // ── World events ─────────────────────────────────────────────────────────────
 
@@ -143,6 +143,16 @@ export function describeCondition(c: Creature, caps: VitalCaps): string {
 
 /** Below this share of its max health a creature reads as badly wounded. */
 const WOUNDED_FRAC = 0.3;
+
+/** Its living family in one line: "2 living children · 1 of 34 in its bloodline". */
+export function familyLine(f: Family): string {
+  const children =
+    f.children === 0
+      ? "no living children"
+      : `${f.children} living ${f.children === 1 ? "child" : "children"}`;
+  const kin = f.kin <= 1 ? "last of its bloodline" : `1 of ${f.kin} in its bloodline`;
+  return `${children} · ${kin}`;
+}
 
 /**
  * What it actually *does*, read from `actionWindow` — the trailing histogram of fired

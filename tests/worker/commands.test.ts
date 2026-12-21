@@ -22,6 +22,7 @@ import {
   applySpawn,
   cellIndexOf,
   eldestOfLineage,
+  familyOf,
 } from "../../src/worker/commands";
 import type { SpawnSpec } from "../../src/worker/protocol";
 
@@ -372,5 +373,21 @@ describe("eldestOfLineage", () => {
     expect(eldestOfLineage(world, 7)).toBe(b.id);
     expect(eldestOfLineage(world, 8)).toBe(c.id);
     expect(eldestOfLineage(world, 12345)).toBeNull();
+  });
+});
+
+describe("familyOf", () => {
+  it("counts a creature's living children and its living bloodline", () => {
+    const world = createWorld(1, makeConfig({}));
+    const [a, b, c, d] = world.creatures as [Creature, Creature, Creature, Creature];
+    for (const o of world.creatures) world.lineageRoots[o.id] = 99;
+    world.lineageRoots[a.id] = 7;
+    world.lineageRoots[b.id] = 7;
+    world.lineageRoots[c.id] = 7;
+    b.parentId = a.id;
+    c.parentId = a.id;
+    d.parentId = a.id; // a child that drifted into another lineage still counts as a child
+    expect(familyOf(world, a)).toEqual({ lineage: 7, children: 3, kin: 3 });
+    expect(familyOf(world, b)).toEqual({ lineage: 7, children: 0, kin: 3 });
   });
 });

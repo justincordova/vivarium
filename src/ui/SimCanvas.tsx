@@ -430,6 +430,8 @@ export function SimCanvas(): React.ReactElement {
       <canvas
         ref={canvasRef}
         className="h-full w-full cursor-crosshair touch-none select-none"
+        role="img"
+        aria-label="the living world — creatures, plants, water and nests seen from above"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

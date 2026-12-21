@@ -24,6 +24,13 @@ export interface VitalCaps {
   health: number;
 }
 
+/** A creature's living family: its founder lineage, living children, living bloodline. */
+export interface Family {
+  lineage: number;
+  children: number;
+  kin: number;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Lean render frame (struct-of-arrays)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -339,7 +346,7 @@ export type Event =
   | { t: "frame"; frame: RenderFrame }
   | { t: "stats"; stats: StatsPayload }
   // The watched creature, refreshed while it lives, with its size-dependent capacities.
-  | { t: "creature"; data: Creature; caps: VitalCaps }
+  | { t: "creature"; data: Creature; caps: VitalCaps; family: Family }
   /** The watched creature is no longer in the world (it died or was removed). */
   | { t: "creatureGone"; id: number; tick: number }
   | { t: "snapshot"; world: SaveBlob } // reply to `snapshot`
