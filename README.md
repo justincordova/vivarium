@@ -12,10 +12,11 @@ and a short report tells you which bloodlines rose and fell while you were gone.
 ## What you can do
 
 - **Watch.** Pan, zoom and pinch the world. Click a creature to open its card, which stays
-  live until the creature dies. Follow it with the camera, or jump straight to the
-  world's notables: its eldest creature, biggest family and biggest bloodline.
+  live until the creature dies and shows its living family; one tap highlights its whole
+  bloodline. Follow it with the camera, or jump straight to the world's notables: its
+  eldest creature, biggest family and biggest bloodline.
 - **Read the chronicle.** The event feed narrates booms, collapses, new homes and
-  extinctions in plain language. Click an entry to find and follow a living member of that
+  extinctions in plain language, and every bloodline has its own family name. Click an entry to find and follow a living member of that
   bloodline; the rest of the world dims so the whole line stands out.
 - **Intervene.** Spawn, delete, edit genes, add or drain water, and change world
   settings such as mutation rate or plant growth. In **terrarium mode** those powers cost
@@ -69,8 +70,9 @@ src/store/    Zustand stores and the worker handles
 Two invariants hold everything together:
 
 - **Determinism.** The same seed and settings produce a bit-identical world on any
-  machine: every transcendental the simulation uses is pinned in `src/sim/fmath.ts`. RNG is passed into the simulation as named sub-streams. This is what makes share
-  links, offline catch-up and laboratory forks trustworthy.
+  machine: every transcendental the simulation uses is pinned in `src/sim/fmath.ts`, and
+  RNG is passed into the simulation as named sub-streams. This is what makes share links,
+  offline catch-up and laboratory forks trustworthy.
 - **Closed ledgers.** Energy and water are integer quanta that only move between named
   compartments. Totals are checked before and after every tick in tests.
 
