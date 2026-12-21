@@ -95,9 +95,6 @@ constant + the derivation comment in `constants.ts`.
 Minor items surfaced during QA that are safe today and out of scope for beta — recorded
 so they aren't rediscovered as "new":
 
-- **True cross-engine determinism** would additionally require pinning the movement
-  kinematics (`Math.sin/cos/atan2/hypot`) and the Box–Muller `gaussian`, which currently
-  use raw transcendentals on state-affecting paths. The determinism guarantee today is
-  **same-engine** bit-identity (which these satisfy); the brain path is pinned because it
-  is the one reachable cross-engine surface. Only relevant if the project ever needs
-  bit-identical runs across different JS engines.
+- **Cross-engine determinism is verified on V8 only** (Node 22 and 26, macOS and
+  Linux). The sim uses only IEEE-exact arithmetic (`src/sim/fmath.ts`), so SpiderMonkey
+  and JavaScriptCore should agree too, but nothing runs the golden test there.

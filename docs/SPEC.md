@@ -111,8 +111,9 @@ holds the full reasoning and rejected alternatives.
 - No NEAT / rtNEAT until a measured ceiling binds (see Brain Design).
 - No LLM "naturalist," hall-of-fame/leaderboard, phylogenetic-tree UI, PixiJS/
   WebGL, or structure-of-arrays refactor in beta. All deferred.
-- No cross-engine bit-determinism guarantee in beta (but the format is
-  architected to make it *reachable* later — see Determinism).
+- No cross-engine bit-determinism *guarantee* for engines nobody tests — but every
+  state-affecting float now goes through pinned arithmetic, so it holds in practice
+  (see Determinism).
 
 ---
 
@@ -235,7 +236,18 @@ Tick Loop). Aging, metabolism, and field updates all advance exactly one `dt`.
 build produce bit-identical state after N ticks. This is asserted in a property
 test and is the primary bug detector alongside energy conservation.
 
-**Cross-engine determinism is a non-goal for beta but is kept *reachable*** so a
+**Cross-machine determinism (post-beta, held).** V8 alone returns different last
+bits for `Math.sin`/`cos`/`log`/`atan2`/`hypot` across releases and operating
+systems, so a share link (seed + settings) used to grow a different world on a
+different machine. Every transcendental on a state-affecting path now goes through
+`src/sim/fmath.ts` — fdlibm kernels built only from `+ − × ÷`, `sqrt`, `floor` and
+`round`, which IEEE-754 fixes bit-for-bit. `tests/sim/fmath.test.ts` bans unpinned
+`Math` transcendentals (and `**`) in `src/sim/` and pins a golden world fingerprint;
+CI runs it on Linux and development on macOS, so a platform-dependent float turns it
+red somewhere. Pinning shifted trajectories once (worlds from before it continue
+fine — determinism is about the next tick, not the history).
+
+**Cross-engine determinism was a non-goal for beta but kept *reachable*** so a
 future shared leaderboard (a seed that reproduces identically in someone else's
 browser) does not require a save-invalidating rewrite. Four decisions preserve
 that door, all made now because each one sizes the genome or the save format:
@@ -1584,7 +1596,7 @@ frame rate under density:
 | Hydration | Second closed ledger | `drink` action + thirst need make water meaningful terrain |
 | Turning | Signed angular velocity | No wraparound seam; reaches full 360° |
 | Update order | Double-buffered sense, shuffled resolve | No first-mover advantage; reproducible conflict resolution |
-| Determinism | On-machine baseline, cross-engine reachable | Pinned activation fn, integer energy, named RNG sub-streams |
+| Determinism | Bit-identical across machines | Pinned activation fn + `fmath` transcendentals, integer energy, named RNG sub-streams |
 | RNG | `mulberry32`, named sub-streams | Adding a consumer doesn't perturb other seeds |
 | Persistence | URL hash + IndexedDB + file export | `version:1` from first write; forward migrations |
 | Aging | Soft senescence + hard ceiling | "No aging" breaks everything |
@@ -1609,8 +1621,6 @@ These do not block `types.ts` and can be resolved during the relevant phase:
   the enlargement instrument is inconclusive at short horizons. Revisit after a
   long-horizon (≥50k-tick, multi-seed) re-run. See `docs/findings/phase-4-brain-
   capacity.md`.
-- Cross-engine determinism: whether to actually pay for it (only if a shared
-  leaderboard ships).
 
 ---
 

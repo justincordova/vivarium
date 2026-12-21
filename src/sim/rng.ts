@@ -12,6 +12,7 @@
  * Part of `sim/`: imports only sibling `sim/` modules; no `Math.random`.
  */
 
+import * as fm from "./fmath";
 import type { RNG, RngBundle, RngStreamName } from "./types";
 import { RNG_STREAM_NAMES } from "./types";
 
@@ -82,7 +83,9 @@ export function createRngBundle(worldSeed: number): RngBundle {
 }
 
 /**
- * A standard-normal draw via Box–Muller, drawn from a passed stream.
+ * A standard-normal draw via Box–Muller, drawn from a passed stream. Uses the pinned
+ * `fmath` log/cos: `Math.log`/`Math.cos` differ in the last bit across engines, and
+ * every mutation flows through here.
  *
  * **The spare second normal is deliberately discarded, not cached.** A cached
  * spare would be hidden state not captured in the stream's 32-bit `state` word,
@@ -96,7 +99,7 @@ export function gaussian(rng: RNG): number {
   let u1 = rng.next();
   if (u1 <= 0) u1 = Number.MIN_VALUE;
   const u2 = rng.next();
-  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  return Math.sqrt(-2 * fm.log(u1)) * fm.cos(2 * Math.PI * u2);
 }
 
 /** The serialized form of the bundle: one integer state word per stream name. */

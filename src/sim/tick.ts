@@ -30,6 +30,7 @@ import {
   transfer,
   transferUpTo,
 } from "./energy";
+import * as fm from "./fmath";
 import { crossover, expressedDistance, expressTrait, mutate, plantSeed } from "./genetics";
 import { pushEvent, registerLineage } from "./history";
 import { localDensity, SpatialHash, type SpatialPoint } from "./spatial";
@@ -77,7 +78,7 @@ function defenseScale(c: Creature): number {
 
 /** Relative angle from `c`'s heading to a point, in the pinned `[−1,1]` convention. */
 function relAngle(c: Creature, tx: number, ty: number): number {
-  const abs = Math.atan2(ty - c.y, tx - c.x);
+  const abs = fm.atan2(ty - c.y, tx - c.x);
   return wrapAngle(abs - c.heading) / Math.PI;
 }
 
@@ -92,7 +93,7 @@ export function wrapAngle(a: number): number {
 }
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
-  return Math.hypot(ax - bx, ay - by);
+  return fm.hypot(ax - bx, ay - by);
 }
 
 // ── Immutable prior-state snapshot (double-buffering) ────────────────────────
@@ -397,7 +398,7 @@ function senseContext(
   if (nearestKin !== null) {
     const kdx = nearestKin.x - self.x;
     const kdy = nearestKin.y - self.y;
-    const klen = Math.hypot(kdx, kdy);
+    const klen = fm.hypot(kdx, kdy);
     senses[Sensor.KinDirX] = klen > 0 ? kdx / klen : 0;
     senses[Sensor.KinDirY] = klen > 0 ? kdy / klen : 0;
   } else {
@@ -436,7 +437,7 @@ function nearestWaterDir(world: World, x: number, y: number): [number, number] {
           const ty = (rr + 0.5) * ch;
           const ddx = tx - x;
           const ddy = ty - y;
-          const len = Math.hypot(ddx, ddy);
+          const len = fm.hypot(ddx, ddy);
           return len > 0 ? [ddx / len, ddy / len] : [0, 0];
         }
       }
@@ -725,10 +726,10 @@ function applyCreature(
     c.vx *= 0.2;
     c.vy *= 0.2;
   }
-  c.vx += Math.cos(c.heading) * appliedAccel;
-  c.vy += Math.sin(c.heading) * appliedAccel;
+  c.vx += fm.cos(c.heading) * appliedAccel;
+  c.vy += fm.sin(c.heading) * appliedAccel;
   // Cap velocity to speed gene.
-  const v = Math.hypot(c.vx, c.vy);
+  const v = fm.hypot(c.vx, c.vy);
   if (v > speed && v > 0) {
     c.vx = (c.vx / v) * speed;
     c.vy = (c.vy / v) * speed;

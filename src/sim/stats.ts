@@ -8,15 +8,15 @@
  *
  * `worldHealth` (SPEC.md §World-Health Metrics; plan Task 1.1) is the scalar the
  * Phase 1 sweep optimizes. **It is read by the runner/sweep, NEVER by `tick()`** —
- * so it may use `Math.log` (JSD) and other non-pinned floats: it is outside the
- * cross-engine determinism boundary. A future refactor MUST NOT route any
- * `worldHealth` term back into selection/`tick()` or it silently breaks that
- * guarantee.
+ * A future refactor MUST NOT route any `worldHealth` term back into
+ * selection/`tick()`. Its logs still use the pinned `fmath.log` so the history it
+ * records (part of a save) is the same on every machine.
  *
  * Part of `sim/`: imports only sibling `sim/` modules.
  */
 
 import { derive } from "./brain";
+import * as fm from "./fmath";
 import { distance, expressTrait, TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "./genetics";
 import { SpatialHash, type SpatialPoint } from "./spatial";
 import type { Creature, World } from "./types";
@@ -231,7 +231,7 @@ export function speciesClusters(world: World): SpeciesResult {
  * `actionWindow` to a distribution over the 7 actions, and average pairwise JSD.
  * Normalized to [0,1] by dividing by `log(2)`. Identical histograms → 0 (regardless
  * of each one's own entropy — between-creature divergence is the right proxy, not
- * within-distribution spread). Uses `Math.log` — legal here (outside `tick()`).
+ * within-distribution spread).
  */
 export function behaviorNovelty(world: World): number {
   const creatures = world.creatures;
@@ -280,8 +280,8 @@ function jensenShannon(p: Float64Array, q: Float64Array): number {
     const pi = p[i] as number;
     const qi = q[i] as number;
     const m = (pi + qi) / 2;
-    if (pi > 0) div += 0.5 * pi * Math.log(pi / m);
-    if (qi > 0) div += 0.5 * qi * Math.log(qi / m);
+    if (pi > 0) div += 0.5 * pi * fm.log(pi / m);
+    if (qi > 0) div += 0.5 * qi * fm.log(qi / m);
   }
   return div < 0 ? 0 : div;
 }

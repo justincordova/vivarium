@@ -73,8 +73,12 @@ committing.** (lefthook runs `biome check` on staged files automatically.)
   `window` has destroyed the guarantee it checks. Vitest defaults to `node`.
 - **Determinism is bit-exact and load-bearing.** Never iterate a `Set` or
   `Object.keys()` in `sim/` (insertion order breaks it); all agent iteration is
-  index-based over a stable ID array. Never use `Math.tanh`/`sin`/`exp` in the
-  brain — use the pinned rational approximation. RNG is seeded sub-streams only.
+  index-based over a stable ID array. Never call `Math.sin`/`cos`/`log`/`atan2`/
+  `hypot`/`exp`/`pow` (or `**`) in `sim/` — their last bits differ across V8 versions
+  and OSes, so a share link would grow a different world elsewhere. Use `@sim/fmath`
+  (or the brain's pinned `tanhApprox`). `tests/sim/fmath.test.ts` enforces this and
+  pins a golden fingerprint (re-pin it only after checking a second platform, e.g.
+  `docker run node:22`). RNG is seeded sub-streams only.
 - **Energy and water are closed integer ledgers.** Every transfer moves quanta
   between named compartments; nothing is minted or destroyed. `totalEnergy` and
   `totalWater` must be exactly equal (`===`, integer) before and after every tick.

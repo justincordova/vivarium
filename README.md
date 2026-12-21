@@ -66,8 +66,8 @@ src/store/    Zustand stores and the worker handles
 
 Two invariants hold everything together:
 
-- **Determinism.** The same seed and settings produce a bit-identical world on the same
-  engine. RNG is passed into the simulation as named sub-streams. This is what makes share
+- **Determinism.** The same seed and settings produce a bit-identical world on any
+  machine: every transcendental the simulation uses is pinned in `src/sim/fmath.ts`. RNG is passed into the simulation as named sub-streams. This is what makes share
   links, offline catch-up and laboratory forks trustworthy.
 - **Closed ledgers.** Energy and water are integer quanta that only move between named
   compartments. Totals are checked before and after every tick in tests.
