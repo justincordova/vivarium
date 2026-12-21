@@ -5,6 +5,7 @@
  * and "while you were away" overlays layer above it. All numbers are monospace.
  */
 
+import { DAYS_PER_SEASON, TICKS_PER_DAY } from "@sim/constants";
 import { useLabStore } from "@store/useLabStore";
 import {
   isTransientError,
@@ -14,6 +15,7 @@ import {
 } from "@store/useSimStore";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ControlPanel } from "./ControlPanel";
+import { calendarAt, describeCalendar } from "./calendar";
 import { EventFeed } from "./EventFeed";
 import { HelpLegend } from "./HelpLegend";
 import { Inspector } from "./Inspector";
@@ -85,7 +87,10 @@ function Hud(): React.ReactElement {
   const stats = useSimStore((s) => s.stats);
   const scienceMode = useSimStore((s) => s.scienceMode);
   const terrarium = useSimStore((s) => s.terrarium);
+  const ticksPerDay = useSimStore((s) => s.params.TICKS_PER_DAY ?? TICKS_PER_DAY);
+  const daysPerSeason = useSimStore((s) => s.params.DAYS_PER_SEASON ?? DAYS_PER_SEASON);
   const pop = stats ? Object.values(stats.population).reduce((a, b) => a + b, 0) : 0;
+  const calendar = stats ? calendarAt(stats.tick, ticksPerDay, daysPerSeason) : null;
   return (
     // The panel stays click-through (canvas underneath); individual stat labels opt back
     // into pointer events so their hover tooltips are reachable.
@@ -99,6 +104,13 @@ function Hud(): React.ReactElement {
           value={fmt(stats?.tick ?? 0)}
           help="Sim time — how many ticks this world has lived (also called 'generation'). This is the world's own clock, not real-world time."
         />
+        {calendar && (
+          <Stat
+            label="time"
+            value={`day ${fmt(calendar.day)}`}
+            help={`It is ${describeCalendar(calendar)}. Nights add no light, so plants stop growing and it turns colder; winters are colder still. A full year, winter to winter, lasts ${fmt(daysPerSeason)} days.`}
+          />
+        )}
         <Stat
           label="creatures"
           value={fmt(pop)}
