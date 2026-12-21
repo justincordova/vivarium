@@ -18,6 +18,7 @@ import { EventFeed } from "./EventFeed";
 import { HelpLegend } from "./HelpLegend";
 import { Inspector } from "./Inspector";
 import { Landing } from "./Landing";
+import { Notables } from "./Notables";
 import { narrate } from "./narrate";
 import { SimCanvas } from "./SimCanvas";
 import { useShortcuts } from "./shortcuts";
@@ -127,6 +128,7 @@ function Hud(): React.ReactElement {
           </>
         )}
       </div>
+      <Notables />
     </div>
   );
 }

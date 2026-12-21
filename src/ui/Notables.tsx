@@ -1,0 +1,107 @@
+/**
+ * Notables.tsx — three shortcuts into the world's standout lives: the eldest creature,
+ * the biggest living family, and the biggest bloodline. Clicking one follows it, so a
+ * newcomer always has somewhere interesting to look without hunting for it.
+ */
+
+import { useSimStore } from "@store/useSimStore";
+import { lineageHue } from "@worker/lineageHue";
+
+/** The bloodline with the most living members (ties go to the lower root). */
+export function biggestBloodline(
+  population: Record<number, number>,
+): { lineage: number; count: number } | null {
+  let best: { lineage: number; count: number } | null = null;
+  for (const [key, count] of Object.entries(population)) {
+    const lineage = Number(key);
+    if (count <= 0) continue;
+    if (best === null || count > best.count || (count === best.count && lineage < best.lineage)) {
+      best = { lineage, count };
+    }
+  }
+  return best;
+}
+
+function Row({
+  label,
+  hue,
+  detail,
+  title,
+  onClick,
+}: {
+  label: string;
+  hue: number;
+  detail: string;
+  title: string;
+  onClick: () => void;
+}): React.ReactElement {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className="pointer-events-auto flex w-full items-center justify-between gap-3 rounded px-1 py-0.5 text-left hover:bg-[rgb(var(--panel-border)/0.12)]"
+    >
+      <span className="text-[10px] uppercase tracking-wider text-[var(--fg-mute)]">{label}</span>
+      <span className="tabular flex items-center gap-1.5 text-xs text-[var(--fg)]">
+        <span
+          aria-hidden
+          className="inline-block h-2 w-2 rounded-full"
+          style={{ background: `hsl(${hue} 70% 60%)` }}
+        />
+        {detail}
+      </span>
+    </button>
+  );
+}
+
+export function Notables(): React.ReactElement | null {
+  const stats = useSimStore((s) => s.stats);
+  const inspect = useSimStore((s) => s.inspect);
+  const setFollow = useSimStore((s) => s.setFollow);
+  const locateLineage = useSimStore((s) => s.locateLineage);
+  if (stats === null) return null;
+  const { eldest, prolific } = stats.notables;
+  const bloodline = biggestBloodline(stats.population);
+  if (eldest === null && prolific === null && bloodline === null) return null;
+  const follow = (id: number): void => {
+    inspect(id);
+    setFollow(id);
+  };
+  return (
+    <div className="mt-3 border-t border-[rgb(var(--panel-border)/0.2)] pt-2">
+      <div className="mb-1 text-[10px] font-medium uppercase tracking-widest text-[var(--fg-mute)]">
+        notables
+      </div>
+      <div className="space-y-0.5">
+        {eldest !== null && (
+          <Row
+            label="eldest"
+            hue={lineageHue(eldest.lineage)}
+            detail={`${eldest.value.toLocaleString("en-US")} ticks`}
+            title="Follow the oldest creature alive"
+            onClick={() => follow(eldest.id)}
+          />
+        )}
+        {prolific !== null && (
+          <Row
+            label="biggest family"
+            hue={lineageHue(prolific.lineage)}
+            detail={`${prolific.value} ${prolific.value === 1 ? "child" : "children"}`}
+            title="Follow the creature with the most living children"
+            onClick={() => follow(prolific.id)}
+          />
+        )}
+        {bloodline !== null && (
+          <Row
+            label="biggest bloodline"
+            hue={lineageHue(bloodline.lineage)}
+            detail={`${bloodline.count} alive`}
+            title="Highlight the largest bloodline and follow its eldest member"
+            onClick={() => locateLineage(bloodline.lineage)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

@@ -19,6 +19,7 @@ import { applyPaint } from "../../src/worker/commands";
 import {
   buildEventFeed,
   buildFlashes,
+  buildNotables,
   buildRenderFrame,
   buildStats,
   buildTraitBins,
@@ -291,6 +292,30 @@ describe("buildStats", () => {
     expect(Object.keys(stats.traits).length).toBeGreaterThan(0);
     const popTotal = Object.values(stats.population).reduce((a, b) => a + b, 0);
     expect(popTotal).toBe(world.creatures.length);
+  });
+});
+
+describe("buildNotables", () => {
+  it("picks the eldest creature and the parent with the most living children", () => {
+    const world = createWorld(1, makeConfig({}));
+    const [a, b, c, d] = world.creatures as [Creature, Creature, Creature, Creature];
+    a.age = 50;
+    b.age = 900;
+    c.age = 900;
+    d.parentId = c.id;
+    for (const other of world.creatures.slice(4, 7)) other.parentId = a.id;
+    const n = buildNotables(world);
+    expect(n.eldest?.id).toBe(Math.min(b.id, c.id));
+    expect(n.eldest?.value).toBe(900);
+    expect(n.prolific).toEqual({ id: a.id, lineage: world.lineageRoots[a.id] ?? a.id, value: 3 });
+  });
+
+  it("reports no notables in an empty world and no family until a child lives", () => {
+    const world = createWorld(1, makeConfig({}));
+    for (const c of world.creatures) c.parentId = null;
+    expect(buildNotables(world).prolific).toBeNull();
+    world.creatures = [];
+    expect(buildNotables(world)).toEqual({ eldest: null, prolific: null });
   });
 });
 

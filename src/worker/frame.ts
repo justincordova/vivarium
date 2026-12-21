@@ -24,6 +24,7 @@ import type {
   CorpseFrame,
   CreatureFrame,
   FlashFrame,
+  Notables,
   PlantFrame,
   RenderFrame,
   StatsPayload,
@@ -533,6 +534,47 @@ export function buildStats(world: World): StatsPayload {
     // this asks "is what you have right now interesting" rather than grading against a
     // fixed finish line the player has not reached yet.
     score: rankScore(h, h.survivalTicks),
+    notables: buildNotables(world),
+  };
+}
+
+/**
+ * The eldest living creature and the one with the most living children (ties go to the
+ * lower id, so the pick is stable between digests). Children count only while both
+ * parent and child are alive — "most prolific" means the biggest family on screen now.
+ */
+export function buildNotables(world: World): Notables {
+  const cs = world.creatures;
+  const children = new Map<number, number>();
+  for (let i = 0; i < cs.length; i++) {
+    const parent = (cs[i] as Creature).parentId;
+    if (parent !== null) children.set(parent, (children.get(parent) ?? 0) + 1);
+  }
+  let eldest: Creature | null = null;
+  let prolific: Creature | null = null;
+  let mostChildren = 0;
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i] as Creature;
+    if (eldest === null || c.age > eldest.age || (c.age === eldest.age && c.id < eldest.id)) {
+      eldest = c;
+    }
+    const n = children.get(c.id) ?? 0;
+    if (
+      n > mostChildren ||
+      (n === mostChildren && n > 0 && prolific !== null && c.id < prolific.id)
+    ) {
+      prolific = c;
+      mostChildren = n;
+    }
+  }
+  const lineageOf = (c: Creature): number => world.lineageRoots[c.id] ?? c.id;
+  return {
+    eldest:
+      eldest === null ? null : { id: eldest.id, lineage: lineageOf(eldest), value: eldest.age },
+    prolific:
+      prolific === null
+        ? null
+        : { id: prolific.id, lineage: lineageOf(prolific), value: mostChildren },
   };
 }
 

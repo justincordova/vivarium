@@ -210,6 +210,25 @@ export interface StatsPayload {
    * reward a collapse. One owner (`sim/score.ts`) so the game and the sweep cannot drift.
    */
   score: number;
+  /** Standout living creatures, for the HUD's "notables" shortcuts. */
+  notables: Notables;
+}
+
+/**
+ * A standout living creature: `value` is what it stands out by (age in ticks for the
+ * eldest, living children for the most prolific); `lineage` is its bloodline root.
+ */
+export interface Notable {
+  id: number;
+  lineage: number;
+  value: number;
+}
+
+/** The biggest bloodline needs no entry here — the UI reads it from `population`. */
+export interface Notables {
+  eldest: Notable | null;
+  /** Null until some living creature has a living child. */
+  prolific: Notable | null;
 }
 
 /**

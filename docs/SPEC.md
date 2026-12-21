@@ -1470,7 +1470,9 @@ efficiently.
   tick N") instead of freezing. Chronicle entries are buttons that find and follow the
   eldest living member of that bloodline and spotlight it: every creature outside the
   line is dimmed (the frame carries each creature's lineage root) until Esc or a world
-  swap clears it.
+  swap clears it. The HUD's **notables** (eldest creature, biggest living family,
+  biggest bloodline — carried on the stats cadence) are the same kind of shortcut, so
+  there is always something to follow without hunting for it.
 - **Keyboard first.** Space play/pause, → step (shift: 100), 1–4 speed, i/s/x/[/] tools,
   g science mode, l laboratory, h panels, p photo (the canvas as a PNG), ? help, Esc to
   clear. Shortcuts are listed in the
