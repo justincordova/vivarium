@@ -46,12 +46,17 @@ export function HelpLegend({
         title={open ? "Close legend & help" : "What am I looking at? (legend & controls)"}
         aria-label="legend and help"
         aria-expanded={open}
+        aria-controls="help-legend"
       >
         ?
       </button>
 
       {open && (
-        <div className="panel absolute right-4 top-14 z-20 max-h-[80vh] w-64 overflow-y-auto p-4">
+        <section
+          id="help-legend"
+          aria-label="legend and help"
+          className="panel absolute right-4 top-14 z-20 max-h-[80vh] w-64 overflow-y-auto p-4"
+        >
           <div className="mb-2 flex items-center justify-between">
             <span className="display text-sm text-[var(--fg)]">What you're seeing</span>
             <button
@@ -210,7 +215,7 @@ export function HelpLegend({
               ))}
             </dl>
           </div>
-        </div>
+        </section>
       )}
     </>
   );
