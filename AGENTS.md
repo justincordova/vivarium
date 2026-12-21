@@ -29,8 +29,9 @@ here.
   and kept only as rationale records — SPEC.md holds the current rules)
 - `public/` — `cold-open.viv.gz` (the pre-evolved first-visit snapshot asset)
 - `assets/` — brand mark
-- `tests/`, `scripts/` — `scripts/` has the headless runner, sweep, A/B compare,
-  brain-capacity experiment, and cold-open generator
+- `tests/`, `scripts/` — `tests/store/` drives the stores through a fake `Worker`
+  (`vi.stubGlobal`, fresh module per test); `scripts/` has the headless runner, sweep,
+  A/B compare, brain-capacity experiment, and cold-open generator
 
 ## Commands
 
