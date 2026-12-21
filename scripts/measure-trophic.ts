@@ -25,7 +25,7 @@
  * Deterministic; lives OUTSIDE `sim/` and imports only `src/sim/` (also a purity gate).
  *
  * Usage:
- *   tsx scripts/measure-trophic.ts --seed 1 --ticks 20000
+ *   tsx scripts/measure-trophic.ts --seeds 1,7 --ticks 20000 --every 2000
  */
 
 import { makeConfig } from "../src/sim/config";
