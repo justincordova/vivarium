@@ -48,6 +48,7 @@ const WATER_BRUSH_RADIUS = 2;
  * frame after a long pause (a single step) still glides in, but never drags for seconds. */
 const BLEND_MIN_MS = 16;
 const BLEND_MAX_MS = 200;
+const DEATH_NOTE_MS = 6000;
 
 interface DeathNote {
   id: number;
@@ -57,10 +58,11 @@ interface DeathNote {
 export function SimCanvas(): React.ReactElement {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const camRef = useRef<Camera | null>(null);
-  // Whether the camera has been fit against a REAL frame's world dims (not the fallback).
+  // The REAL world dims the camera was last fit to (null: only the fallback so far).
   // SimCanvas mounts before the worker posts any frame, so the initial `fitCanvas` fits to
-  // the 200×200 fallback; the real world is far larger — re-fit once the first frame lands.
-  const cameraFitToWorld = useRef<boolean>(false);
+  // the 200×200 fallback; the real world is far larger — re-fit once the first frame lands,
+  // and again whenever a world of another size replaces it (an old save, an import).
+  const fittedTo = useRef<{ w: number; h: number } | null>(null);
   const [deathNote, setDeathNote] = useState<DeathNote | null>(null);
   // Last-seen age of the followed creature, for the death caption.
   const followAge = useRef<number>(0);
@@ -70,6 +72,19 @@ export function SimCanvas(): React.ReactElement {
   // The frame the canvas last drew — blended between worker frames, so it can trail the
   // newest one slightly. Clicks hit-test against this, i.e. against what the player sees.
   const shownFrame = useRef<RenderFrame | null>(null);
+  const worldEpoch = useSimStore((s) => s.worldEpoch);
+
+  // The death note is a passing caption: it fades on its own and never outlives the world
+  // the creature lived in.
+  useEffect(() => {
+    if (deathNote === null) return;
+    const t = setTimeout(() => setDeathNote(null), DEATH_NOTE_MS);
+    return () => clearTimeout(t);
+  }, [deathNote]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new world clears the note
+  useEffect(() => {
+    setDeathNote(null);
+  }, [worldEpoch]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -99,7 +114,7 @@ export function SimCanvas(): React.ReactElement {
         const f = latestFrame.current;
         camRef.current = fitCamera(f?.worldWidth ?? 200, f?.worldHeight ?? 200, w, h);
         // Only count this as a real fit if a real frame backed it.
-        if (f !== null) cameraFitToWorld.current = true;
+        if (f !== null) fittedTo.current = { w: f.worldWidth, h: f.worldHeight };
       } else {
         camRef.current = resize(camRef.current, w, h);
       }
@@ -137,13 +152,18 @@ export function SimCanvas(): React.ReactElement {
       const frame = blend !== null ? blend.at((now - arrivedAt) / gapMs) : latest;
       shownFrame.current = frame;
       let cam = camRef.current;
-      // Re-fit the camera the first time a REAL frame arrives (the mount-time fit used the
-      // 200×200 fallback because no frame existed yet). Guarded so later pan/zoom/resize
-      // are never clobbered.
-      if (frame !== null && cam !== null && !cameraFitToWorld.current) {
+      // Re-fit the camera when a REAL frame first arrives (the mount-time fit used the
+      // 200×200 fallback because no frame existed yet) or the world's size changes.
+      // Guarded so pan/zoom/resize within one world are never clobbered.
+      const fitted = fittedTo.current;
+      if (
+        frame !== null &&
+        cam !== null &&
+        (fitted === null || fitted.w !== frame.worldWidth || fitted.h !== frame.worldHeight)
+      ) {
         cam = fitCamera(frame.worldWidth, frame.worldHeight, cam.viewW, cam.viewH);
         camRef.current = cam;
-        cameraFitToWorld.current = true;
+        fittedTo.current = { w: frame.worldWidth, h: frame.worldHeight };
       }
       if (frame !== null && cam !== null) {
         // Follow-cam: lock onto the followed creature, or announce its death.
@@ -417,7 +437,7 @@ export function SimCanvas(): React.ReactElement {
       />
 
       {/* Zoom controls — makes zoom discoverable (the wheel alone is not). */}
-      <div className="panel absolute bottom-4 left-1/2 flex -translate-x-1/2 translate-y-0 items-center gap-0.5 p-0.5 sm:left-auto sm:right-4 sm:translate-x-0">
+      <div className="panel absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 translate-y-0 items-center gap-0.5 p-0.5 sm:left-auto sm:right-4 sm:translate-x-0">
         <button
           type="button"
           onClick={() => zoomByCenter(1 / 1.25)}
@@ -448,7 +468,7 @@ export function SimCanvas(): React.ReactElement {
       </div>
 
       {deathNote !== null && (
-        <div className="panel tabular pointer-events-auto absolute bottom-28 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 px-3 py-1.5 text-xs text-[var(--fg-dim)]">
+        <div className="panel tabular pointer-events-auto absolute bottom-40 left-1/2 z-20 sm:bottom-28 flex -translate-x-1/2 items-center gap-3 px-3 py-1.5 text-xs text-[var(--fg-dim)]">
           <span>
             creature #{deathNote.id} gone · age {deathNote.age.toLocaleString("en-US")}
           </span>

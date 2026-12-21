@@ -13,7 +13,7 @@
  */
 
 import { useSimStore } from "@store/useSimStore";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export function Landing(): React.ReactElement | null {
   const phase = useSimStore((s) => s.phase);
@@ -23,6 +23,12 @@ export function Landing(): React.ReactElement | null {
   const sharedLink = useSimStore((s) => s.sharedLink);
   const bootWorld = useSimStore((s) => s.bootWorld);
   const [confirmNew, setConfirmNew] = useState(false);
+  // Like the other destructive confirms, the armed state lapses after a few seconds.
+  useEffect(() => {
+    if (!confirmNew) return;
+    const t = setTimeout(() => setConfirmNew(false), 4000);
+    return () => clearTimeout(t);
+  }, [confirmNew]);
   if (phase !== "landing") return null;
   // Until the storage probe answers, a click could land on top of a save it hasn't seen.
   const mayHaveSave = hasSave || !saveProbed;
@@ -129,7 +135,7 @@ export function Landing(): React.ReactElement | null {
         </div>
 
         <div className="absolute bottom-7 left-0 right-0 text-[11px] uppercase tracking-[0.25em] text-[var(--fg-mute)]">
-          drag to pan · scroll to zoom · click a creature
+          inside: drag to pan · scroll or pinch to zoom · click a creature
         </div>
       </div>
     </div>

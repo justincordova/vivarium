@@ -156,6 +156,28 @@ function writeSciencePref(enabled: boolean): void {
 /** Which subsystem produced a `persistError`, so the badge can name the right one. */
 export type PersistErrorKind = "autosave" | "import" | "export" | "boot" | "worker" | "storage";
 
+/** One-off failures (a bad file, a failed download, a lost frame) that fade on their own;
+ * the rest describe an ongoing condition and stay until resolved or dismissed. */
+export function isTransientError(kind: PersistErrorKind): boolean {
+  return kind === "import" || kind === "export" || kind === "worker";
+}
+
+/**
+ * An ongoing error (autosave off, storage unreadable) hidden behind a one-off one. The
+ * badge has one slot, and a transient error fades after a few seconds — without this, a
+ * failed import would quietly erase the only warning that the world is not being saved.
+ */
+let standingError: { reason: string; kind: PersistErrorKind } | null = null;
+
+function raiseError(reason: string, kind: PersistErrorKind): void {
+  const s = useSimStore.getState();
+  if (!isTransientError(kind)) standingError = null;
+  else if (s.persistError !== null && !isTransientError(s.persistErrorKind)) {
+    standingError = { reason: s.persistError, kind: s.persistErrorKind };
+  }
+  useSimStore.setState({ persistError: reason, persistErrorKind: kind });
+}
+
 interface SimState {
   running: boolean;
   speed: Speed;
@@ -554,7 +576,13 @@ export const useSimStore = create<SimState>((set, get) => ({
   },
   dismissError() {
     if (get().workerCrashed) return;
-    set({ persistError: null });
+    const standing = standingError;
+    standingError = null;
+    set(
+      standing === null
+        ? { persistError: null }
+        : { persistError: standing.reason, persistErrorKind: standing.kind },
+    );
   },
   exportWorld() {
     // Ask the worker for a snapshot, then gzip + download it. A failure (concurrent
@@ -567,10 +595,7 @@ export const useSimStore = create<SimState>((set, get) => ({
         // names the subsystem. Without it a double-clicked export (the second call
         // rejects with "already in progress") tells the user their world is not being
         // saved, which is both false and the most alarming thing the app can say.
-        set({
-          persistError: e instanceof Error ? e.message : "export failed",
-          persistErrorKind: "export",
-        });
+        raiseError(e instanceof Error ? e.message : "export failed", "export");
       });
   },
   async importWorld(file) {
@@ -579,10 +604,7 @@ export const useSimStore = create<SimState>((set, get) => ({
       blob = await importWorldFile(file);
     } catch (e: unknown) {
       // A corrupt or wrong-type file → surface a non-fatal error, leave the world as-is.
-      set({
-        persistError: e instanceof Error ? e.message : "import failed",
-        persistErrorKind: "import",
-      });
+      raiseError(e instanceof Error ? e.message : "import failed", "import");
       return;
     }
     get().loadWorld(blob);
@@ -704,16 +726,15 @@ export function startWorker(): Worker {
       case "ready":
         // Boot (load + any catch-up) complete: dismiss the overlay, enter the live phase,
         // and auto-play so a visitor sees a living world immediately.
+        // A pending report holds the world until it is dismissed (which plays).
         useSimStore.setState({ catchup: null, ready: true, phase: "live" });
-        useSimStore.getState().play();
+        if (useSimStore.getState().report === null) useSimStore.getState().play();
         break;
       case "persistError":
-        useSimStore.setState({
-          persistError: msg.reason,
-          persistErrorKind: msg.kind ?? "autosave",
-        });
+        raiseError(msg.reason, msg.kind ?? "autosave");
         break;
       case "persistRecovered":
+        if (standingError?.kind === "autosave") standingError = null;
         useSimStore.setState((s) =>
           s.persistErrorKind === "autosave" && !s.workerCrashed ? { persistError: null } : {},
         );
@@ -776,10 +797,7 @@ export function startWorker(): Worker {
   // A message that cannot be structured-cloned back out of the worker — the world keeps
   // running, but this frame/stat is lost, so surface it rather than dropping it silently.
   worker.onmessageerror = () => {
-    useSimStore.setState({
-      persistError: "the simulation worker sent an unreadable message",
-      persistErrorKind: "worker",
-    });
+    raiseError("the simulation worker sent an unreadable message", "worker");
   };
 
   // Entry policy (UI overhaul):

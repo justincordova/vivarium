@@ -49,7 +49,10 @@ export const SHORTCUT_HELP: ReadonlyArray<{ keys: string; does: string }> = [
   { keys: "→ / shift →", does: "step 1 / 100 ticks (pauses)" },
   { keys: "1 2 3 4", does: "speed 1× 2× 4× 8×" },
   { keys: "i s x [ ]", does: "inspect · spawn · delete · drought · flood" },
-  { keys: "esc", does: "deselect, stop following, clear highlight, back to inspect, close panels" },
+  {
+    keys: "esc",
+    does: "close the top layer: laboratory, this legend, a tool, then the selection",
+  },
   { keys: "g", does: "toggle science mode" },
   { keys: "l", does: "open / close the laboratory" },
   { keys: "h", does: "hide / show the side panels" },
@@ -116,27 +119,69 @@ function isRange(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && target.type === "range";
 }
 
+/** Space presses a focused control; the play/pause shortcut must not steal it. */
+function isInteractive(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.tagName === "BUTTON" ||
+    target.tagName === "A" ||
+    target.tagName === "INPUT" ||
+    target.getAttribute("role") === "button"
+  );
+}
+
+/** A dialog's own controls (the Laboratory's) take keys for themselves, not the world. */
+function inDialog(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest("[role=dialog]") !== null;
+}
+
+/** What one Esc press closes: only the topmost layer, so closing the legend doesn't also
+ * throw away the creature you were reading. */
+export type EscapeLayer = "lab" | "help" | "tool" | "selection" | null;
+
+export function escapeLayer(ui: {
+  labOpen: boolean;
+  helpOpen: boolean;
+  tool: Tool;
+  hasSelection: boolean;
+}): EscapeLayer {
+  if (ui.labOpen) return "lab";
+  if (ui.helpOpen) return "help";
+  if (ui.tool !== "inspect") return "tool";
+  if (ui.hasSelection) return "selection";
+  return null;
+}
+
 /**
  * Bind the shortcuts while `enabled` (the world is live). The legend's open state lives
- * in React, not the store, so `setHelp` is how `?` toggles it and Esc closes it.
+ * in React, not the store, so `helpOpen`/`setHelp` are how `?` toggles it and Esc closes it.
+ * While the "while you were away" report is up, the only key is Esc (enter the world).
  */
 export function useShortcuts(
   enabled: boolean,
+  helpOpen: boolean,
   setHelp: (update: (open: boolean) => boolean) => void,
 ): void {
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.repeat && e.key !== "ArrowRight") return;
-      if (isEditable(e.target)) return;
+      const s = useSimStore.getState();
+      if (s.report !== null) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          s.dismissReport();
+        }
+        return;
+      }
+      // Esc always means "close", even from inside a field or a dialog.
+      if (e.key !== "Escape" && (isEditable(e.target) || inDialog(e.target))) return;
       // A focused slider owns its own keyboard: arrows and Home/End move it.
       if (isRange(e.target) && RANGE_KEYS.has(e.key)) return;
       const action = resolveShortcut(e);
       if (action === null) return;
-      // A focused button would also "click" on Space; the shortcut wins.
-      if (action.kind === "toggle" && e.target instanceof HTMLInputElement) return;
+      if (action.kind === "toggle" && isInteractive(e.target)) return;
       e.preventDefault();
-      const s = useSimStore.getState();
       switch (action.kind) {
         case "toggle":
           s.toggle();
@@ -151,14 +196,25 @@ export function useShortcuts(
         case "tool":
           s.setTool(action.tool);
           break;
-        case "escape":
-          s.clearInspected();
-          s.setFollow(null);
-          s.clearSpotlight();
-          s.setTool("inspect");
-          setHelp(() => false);
-          useLabStore.getState().setOpen(false);
+        case "escape": {
+          const lab = useLabStore.getState();
+          const layer = escapeLayer({
+            labOpen: lab.open,
+            helpOpen,
+            tool: s.tool,
+            hasSelection: s.inspected !== null || s.followId !== null || s.spotlight !== null,
+          });
+          if (layer === "lab") lab.setOpen(false);
+          else if (layer === "help") setHelp(() => false);
+          else if (layer === "tool") s.setTool("inspect");
+          else if (layer === "selection") {
+            s.clearInspected();
+            s.setFollow(null);
+            s.clearSpotlight();
+          }
+          if (e.target instanceof HTMLElement && layer !== null) e.target.blur();
           break;
+        }
         case "help":
           setHelp((open) => !open);
           break;
@@ -180,5 +236,5 @@ export function useShortcuts(
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [enabled, setHelp]);
+  }, [enabled, helpOpen, setHelp]);
 }

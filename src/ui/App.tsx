@@ -6,7 +6,12 @@
  */
 
 import { useLabStore } from "@store/useLabStore";
-import { type PersistErrorKind, startWorker, useSimStore } from "@store/useSimStore";
+import {
+  isTransientError,
+  type PersistErrorKind,
+  startWorker,
+  useSimStore,
+} from "@store/useSimStore";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ControlPanel } from "./ControlPanel";
 import { EventFeed } from "./EventFeed";
@@ -136,7 +141,8 @@ function WorldLabel(): React.ReactElement {
   const origin = useSimStore((s) => s.origin);
   const detached = useSimStore((s) => s.detached);
   return (
-    <div className="tabular pointer-events-none absolute bottom-4 left-4 flex items-center gap-2 text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
+    // Only where it clears the timeline; narrower screens show the seed in the controls.
+    <div className="tabular pointer-events-none absolute bottom-4 left-4 hidden items-center gap-2 text-[10px] uppercase tracking-widest text-[var(--fg-mute)] [text-shadow:0_1px_2px_rgb(0_0_0/0.8)] xl:flex">
       <span>vivarium · {origin === null ? "evolved world" : `seed ${origin.seed}`}</span>
       {detached && (
         <span
@@ -167,8 +173,15 @@ function ExtinctionOverlay(): React.ReactElement | null {
   const play = useSimStore((s) => s.play);
 
   const pop = stats ? Object.values(stats.population).reduce((a, b) => a + b, 0) : 0;
-  const hadLife = popHistory.some((p) => p.population > 0);
-  if (!stats || pop > 0 || !hadLife) return null;
+  if (!stats || pop > 0) return null;
+  // The live window alone forgets: it holds only the last few hundred samples, so a world
+  // left dead long enough (or resumed already dead) would show no life in it. The
+  // whole-run timeline remembers.
+  const hadLife =
+    popHistory.some((p) => p.population > 0) ||
+    stats.timeline.extinctionTicks.length > 0 ||
+    stats.timeline.points.some((p) => p.population > 0);
+  if (!hadLife) return null;
 
   const restart = (): void => {
     // Advance the seed so the new world genuinely differs — re-seeding the same seed is
@@ -368,7 +381,7 @@ function OnboardingCaptions(): React.ReactElement | null {
     // collided with the Toolbar + its tool hint. A soft panel plate lifts the words off
     // the busy world so they stay legible over any terrain.
     <div
-      className={`pointer-events-none absolute bottom-28 left-1/2 -translate-x-1/2 text-center transition-opacity duration-1000 ${
+      className={`pointer-events-none absolute bottom-40 left-1/2 -translate-x-1/2 sm:bottom-28 text-center transition-opacity duration-1000 ${
         phase === 1 ? "opacity-100" : "opacity-0"
       }`}
     >
@@ -399,9 +412,6 @@ const PERSIST_ERROR_LABEL: Record<PersistErrorKind, string> = {
   storage: "autosave off · saved world unreadable",
 };
 
-/** One-off failures (a bad file, a failed download) fade on their own; ongoing ones —
- * autosave, storage, a dead worker — stay until they are resolved or dismissed. */
-const TRANSIENT_ERROR: ReadonlySet<PersistErrorKind> = new Set(["import", "export", "worker"]);
 const TRANSIENT_ERROR_MS = 8000;
 
 function PersistErrorBadge(): React.ReactElement | null {
@@ -409,7 +419,7 @@ function PersistErrorBadge(): React.ReactElement | null {
   const persistErrorKind = useSimStore((s) => s.persistErrorKind);
   const workerCrashed = useSimStore((s) => s.workerCrashed);
   const dismiss = useSimStore((s) => s.dismissError);
-  const transient = !workerCrashed && TRANSIENT_ERROR.has(persistErrorKind);
+  const transient = !workerCrashed && isTransientError(persistErrorKind);
   useEffect(() => {
     if (persistError === null || !transient) return;
     const t = setTimeout(dismiss, TRANSIENT_ERROR_MS);
@@ -426,7 +436,9 @@ function PersistErrorBadge(): React.ReactElement | null {
     <div
       role="status"
       title={persistError}
-      className="panel absolute bottom-11 left-4 flex items-center gap-2 px-2 py-1 text-[10px] uppercase tracking-widest text-[var(--warn)]"
+      // Above the timeline on phones; above everything but modals everywhere, because on a
+      // crash its button is the only way back.
+      className="panel absolute bottom-[9rem] left-4 z-30 flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-2 px-2 py-1 text-[10px] uppercase tracking-widest text-[var(--warn)] sm:bottom-11"
     >
       <span className="cursor-help">{label}</span>
       {workerCrashed ? (
@@ -484,10 +496,10 @@ export function App(): React.ReactElement {
   const panelsOpen = useSimStore((s) => s.panelsOpen);
   const setPanelsOpen = useSimStore((s) => s.setPanelsOpen);
   const inspecting = useSimStore((s) => s.inspected !== null);
-  useShortcuts(live && !workerCrashed, setHelpOpen);
+  useShortcuts(live && !workerCrashed, helpOpen, setHelpOpen);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
+    <div className="relative h-dvh w-full overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       {/* The world renders in every phase. On the landing it stays mostly visible (it is
           the hero of a game title screen); Landing itself lays a cinematic vignette over
           it for legibility rather than a flat dimming scrim. */}
@@ -510,8 +522,11 @@ export function App(): React.ReactElement {
               padding (px/pb) gives the panels' soft shadows and rounded corners room so
               the scroll container doesn't shave them; the negative margin keeps the dock
               flush to the screen edge despite that padding. */}
+          {/* Phones have room for one dock: a clicked creature's card takes the screen. */}
           {panelsOpen && (
-            <div className="pointer-events-none absolute left-0 top-3 bottom-16 flex w-64 flex-col gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
+            <div
+              className={`pointer-events-none absolute left-0 top-28 bottom-16 w-64 flex-col gap-3 overflow-y-auto px-4 pb-4 md:top-3 md:flex [&>*]:pointer-events-auto ${inspecting ? "hidden" : "flex"}`}
+            >
               <Hud />
               <ControlPanel />
             </div>
@@ -522,13 +537,18 @@ export function App(): React.ReactElement {
               newcomer should read first, and in the default view it is the whole dock. With
               the panels hidden, a clicked creature's card still shows. */}
           {(panelsOpen || inspecting) && (
-            <div className="pointer-events-none absolute right-0 top-14 bottom-16 flex w-[21rem] max-w-full flex-col items-end gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
+            <div className="pointer-events-none absolute right-0 top-28 bottom-16 flex w-[21rem] max-w-full md:top-14 flex-col items-end gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
               <Inspector />
-              {panelsOpen && <EventFeed />}
-              {panelsOpen && scienceMode && (
-                <Suspense fallback={null}>
-                  <Charts />
-                </Suspense>
+              {panelsOpen && (
+                // Phones show the stats dock instead; the chronicle needs the width.
+                <div className="hidden w-full flex-col items-end gap-3 md:flex">
+                  <EventFeed />
+                  {scienceMode && (
+                    <Suspense fallback={null}>
+                      <Charts />
+                    </Suspense>
+                  )}
+                </div>
               )}
             </div>
           )}

@@ -2,18 +2,26 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/vivarium-mark.svg" />
     <link rel="apple-touch-icon" href="/vivarium-256.png" />
-    <meta name="theme-color" content="#0a0b12" />
+    <meta name="theme-color" content="#0b1210" />
     <meta
       name="description"
       content="A world of creatures with evolved brains — nobody scripted what they do."
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Vivarium" />
+    <meta
+      property="og:description"
+      content="A persistent world of creatures with evolved brains that live, compete, reproduce and speciate — nobody scripted what they do."
+    />
+    <meta name="twitter:card" content="summary" />
     <title>Vivarium</title>
   </head>
   <body>
+    <noscript>Vivarium is a live simulation and needs JavaScript to run.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

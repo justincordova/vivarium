@@ -63,11 +63,13 @@ export function Timeline(): React.ReactElement | null {
   };
 
   return (
-    <div className="panel absolute bottom-4 left-1/2 z-10 w-[38rem] max-w-[70vw] -translate-x-1/2 px-3 py-2">
+    // Phones: a full-width row above the zoom buttons. Wider: centred between the corner
+    // label and the zoom group, never reaching either.
+    <div className="panel absolute bottom-14 left-1/2 z-10 w-[calc(100vw-2rem)] -translate-x-1/2 px-3 py-2 sm:bottom-4 sm:w-[38rem] sm:max-w-[calc(100vw-16rem)]">
       <div className="mb-1 flex items-baseline justify-between">
         <span
           className="cursor-help text-[10px] uppercase tracking-widest text-[var(--fg-mute)]"
-          title="A read-only overview of the world's whole history. Faint vertical marks are mass extinctions. Evolution only runs forward — hover to read the past, but you can't rewind."
+          title="A read-only overview of the world's whole history. Faint vertical marks are moments the whole world died out. Evolution only runs forward — hover to read the past, but you can't rewind."
         >
           history · overview
         </span>

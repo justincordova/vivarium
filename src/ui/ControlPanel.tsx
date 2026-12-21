@@ -81,6 +81,20 @@ export function ControlPanel(): React.ReactElement {
     const t = setTimeout(() => setConfirmReinit(false), 3000);
     return () => clearTimeout(t);
   }, [confirmReinit]);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  // The seed box edits text freely (clearing it, typing a minus sign) and only commits a
+  // whole number on blur or Enter; anything else snaps back to the current seed.
+  const [seedText, setSeedText] = useState(String(seed));
+  useEffect(() => setSeedText(String(seed)), [seed]);
+  const commitSeed = (): void => {
+    const n = Number(seedText.trim());
+    if (seedText.trim() !== "" && Number.isFinite(n)) setSeed(n);
+    setSeedText(String(Number.isFinite(n) && seedText.trim() !== "" ? Math.trunc(n) : seed));
+  };
   const share = shareParamsFor(origin);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -91,10 +105,7 @@ export function ControlPanel(): React.ReactElement {
     // reproduces the original starting point).
     if (share === null) return;
     const url = shareUrl(share);
-    const flash = (): void => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    };
+    const flash = (): void => setCopied(true);
     // `navigator.clipboard` is undefined on non-secure origins (and can reject on
     // permission denial) — fall back to a prompt so the URL is always obtainable.
     if (navigator.clipboard?.writeText) {
@@ -124,6 +135,7 @@ export function ControlPanel(): React.ReactElement {
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
           className="text-[10px] uppercase tracking-wide text-[var(--fg-mute)] hover:text-[var(--fg)]"
         >
           {open ? "hide" : "show"}
@@ -177,11 +189,16 @@ export function ControlPanel(): React.ReactElement {
       <div className="mt-2.5 flex items-center gap-1.5 border-t border-[rgb(var(--panel-border)/0.1)] pt-2.5">
         <span className="text-[10px] uppercase tracking-wide text-[var(--fg-mute)]">seed</span>
         <input
-          type="number"
-          value={seed}
-          onChange={(e) => setSeed(Number(e.target.value))}
+          type="text"
+          inputMode="numeric"
+          value={seedText}
+          onChange={(e) => setSeedText(e.target.value)}
+          onBlur={commitSeed}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commitSeed();
+          }}
           className="field tabular w-14 px-1.5 py-0.5 text-xs"
-          aria-label="seed"
+          aria-label="seed for the next new world"
         />
         <button
           type="button"
@@ -211,7 +228,7 @@ export function ControlPanel(): React.ReactElement {
           type="checkbox"
           checked={catchupEnabled}
           onChange={(e) => setCatchupEnabled(e.target.checked)}
-          className="h-3 w-3 cursor-pointer accent-[var(--accent)]"
+          className="h-4 w-4 cursor-pointer accent-[var(--accent)]"
           aria-label="catch up offline"
         />
       </label>
@@ -231,7 +248,7 @@ export function ControlPanel(): React.ReactElement {
           type="checkbox"
           checked={scienceMode}
           onChange={(e) => setScienceMode(e.target.checked)}
-          className="h-3 w-3 cursor-pointer accent-[var(--accent)]"
+          className="h-4 w-4 cursor-pointer accent-[var(--accent)]"
           aria-label="science mode"
         />
       </label>
@@ -250,7 +267,7 @@ export function ControlPanel(): React.ReactElement {
           type="checkbox"
           checked={terrarium}
           onChange={(e) => setTerrarium(e.target.checked)}
-          className="h-3 w-3 cursor-pointer accent-[var(--accent)]"
+          className="h-4 w-4 cursor-pointer accent-[var(--accent)]"
           aria-label="terrarium mode"
         />
       </label>

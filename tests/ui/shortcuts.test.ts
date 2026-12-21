@@ -2,7 +2,7 @@
  * shortcuts.test.ts — the keyboard map (src/ui/shortcuts.ts). Pure resolver, Node env.
  */
 
-import { resolveShortcut, SHORTCUT_HELP } from "@ui/shortcuts";
+import { escapeLayer, resolveShortcut, SHORTCUT_HELP } from "@ui/shortcuts";
 import { describe, expect, it } from "vitest";
 
 describe("resolveShortcut", () => {
@@ -79,5 +79,21 @@ describe("resolveShortcut", () => {
     ]) {
       expect(text).toContain(k);
     }
+  });
+});
+
+describe("escapeLayer", () => {
+  const base = { labOpen: false, helpOpen: false, tool: "inspect" as const, hasSelection: false };
+
+  it("closes only the topmost layer", () => {
+    const all = { labOpen: true, helpOpen: true, tool: "spawn" as const, hasSelection: true };
+    expect(escapeLayer(all)).toBe("lab");
+    expect(escapeLayer({ ...all, labOpen: false })).toBe("help");
+    expect(escapeLayer({ ...all, labOpen: false, helpOpen: false })).toBe("tool");
+    expect(escapeLayer({ ...base, hasSelection: true })).toBe("selection");
+  });
+
+  it("does nothing when nothing is open", () => {
+    expect(escapeLayer(base)).toBeNull();
   });
 });

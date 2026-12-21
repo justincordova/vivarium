@@ -431,11 +431,11 @@ async function boot(
   announceWorld();
   emitFrame();
   emitStats();
-  post({ t: "ready" });
 
   // "While you were away" report (Phase 5A.3): the lineage events fired during the
   // replayed catch-up ticks, collected as they fired (immune to ring eviction). No
-  // events (or no catch-up) ⇒ no report.
+  // events (or no catch-up) ⇒ no report. Posted BEFORE `ready`, so the UI knows to hold
+  // the world still instead of auto-playing ticks past the report's `nowTick`.
   if (awayEvents.length > 0) {
     post({
       t: "report",
@@ -444,6 +444,7 @@ async function boot(
       events: awayEvents.map(lineageWorldEvent),
     });
   }
+  post({ t: "ready" });
 
   startAutosave();
 }

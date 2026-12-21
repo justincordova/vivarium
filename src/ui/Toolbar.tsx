@@ -55,7 +55,8 @@ export function Toolbar(): React.ReactElement {
   const active = TOOLS.find((t) => t.id === tool);
 
   return (
-    <div className="absolute left-1/2 top-4 z-10 flex -translate-x-1/2 flex-col items-center gap-1">
+    // Phones: a second row, below the panels/help buttons in the corner.
+    <div className="absolute left-1/2 top-14 z-10 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-col items-center gap-1 md:top-4">
       {/* The budget meter only exists in Terrarium mode — in the sandbox there is no
           budget to show, and an always-present empty bar would imply a limit that is not
           being enforced. */}
@@ -74,7 +75,7 @@ export function Toolbar(): React.ReactElement {
         </div>
       )}
 
-      <div className="panel flex items-center gap-1 p-1">
+      <div className="panel flex flex-wrap items-center justify-center gap-1 p-1">
         {TOOLS.map((t) => {
           const unaffordable = terrarium && t.cost > influence;
           return (
@@ -108,7 +109,7 @@ export function Toolbar(): React.ReactElement {
         })}
       </div>
       {active && (
-        <span className="tabular pointer-events-none text-[10px] uppercase tracking-widest text-[var(--fg-mute)]">
+        <span className="tabular pointer-events-none hidden text-[10px] uppercase tracking-widest text-[var(--fg-mute)] [text-shadow:0_1px_2px_rgb(0_0_0/0.8)] lg:block">
           {active.hint}
         </span>
       )}

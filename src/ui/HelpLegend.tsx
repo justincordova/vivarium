@@ -113,27 +113,40 @@ export function HelpLegend({
               meaning="Age — older creatures ring brighter."
             />
             <LegendRow
+              marker={<span className="h-1.5 w-1.5 rounded-full bg-[hsl(130_30%_42%)]" />}
+              label="Small green dots"
+              meaning="Plants — the main food. They spread, age and evolve tougher or more nourishing forms."
+            />
+            <LegendRow
               marker={<span className="inline-block h-2.5 w-2.5 rotate-45 bg-[hsl(28_18%_46%)]" />}
               label="Brown diamond"
               meaning="A corpse — a dead creature. It holds energy scavengers can eat before it decays into the soil."
             />
             <LegendRow
               marker={
-                <span className="flex h-3.5 w-3.5 overflow-hidden rounded-sm">
-                  <span className="h-full w-1/3 bg-[rgb(26_58_92)]" />
-                  <span className="h-full w-1/3 bg-[rgb(38_58_40)]" />
-                  <span className="h-full w-1/3 bg-[rgb(70_62_44)]" />
+                <span className="flex h-3.5 w-4 overflow-hidden rounded-sm">
+                  <span className="h-full w-1/5 bg-[rgb(28_66_96)]" />
+                  <span className="h-full w-1/5 bg-[rgb(44_70_48)]" />
+                  <span className="h-full w-1/5 bg-[rgb(30_52_38)]" />
+                  <span className="h-full w-1/5 bg-[rgb(78_68_48)]" />
+                  <span className="h-full w-1/5 bg-[rgb(56_58_64)]" />
                 </span>
               }
               label="The land"
-              meaning="Blue water, green grass/forest, tan barren, gray rock — each grows food and slows movement differently."
+              meaning="Blue water, green grass, darker forest, tan barren, gray rock — each grows food and slows movement differently. The whole map dims at night."
             />
             <LegendRow
               marker={
-                <span className="h-3.5 w-3.5 rounded-full bg-[rgb(120_96_150)] opacity-70 ring-1 ring-[rgb(150_130_180)]/40" />
+                <span
+                  className="h-3.5 w-3.5 rounded-full opacity-70"
+                  style={{
+                    background:
+                      "conic-gradient(from 90deg, hsl(10 55% 50%), hsl(140 55% 50%), hsl(260 55% 50%), hsl(10 55% 50%))",
+                  }}
+                />
               }
               label="Nests"
-              meaning="Homes built by a lineage. Kin cluster around them and shelter to save energy — packs and territories emerge here."
+              meaning="Homes built by a bloodline, in that bloodline's colour. Kin cluster around them and shelter to save energy — packs and territories emerge here."
             />
             <LegendRow
               marker={<span className="h-3.5 w-3.5 rounded-full border border-[rgb(255_120_96)]" />}
@@ -156,7 +169,7 @@ export function HelpLegend({
             <p className="text-[11px] leading-relaxed text-[var(--fg-dim)]">
               The panel on the right records the turning points — a bloodline booming, dying out, or
               founding a home. Each bloodline has a colour of its own, shared by its nests; click an
-              entry to light up its living members on the map. Turn on{" "}
+              entry to follow its eldest living member and fade everyone else. Turn on{" "}
               <span className="text-[var(--fg)]">science mode</span> in the controls for the charts,
               diversity readouts and raw lineage ids.
             </p>
@@ -176,7 +189,7 @@ export function HelpLegend({
                 <span className="text-[var(--fg)]">Drag</span> — pan the view
               </li>
               <li>
-                <span className="text-[var(--fg)]">Scroll</span> or the +/− buttons — zoom
+                <span className="text-[var(--fg)]">Scroll</span>, pinch, or the +/− buttons — zoom
               </li>
               <li>
                 <span className="text-[var(--fg)]">Tools</span> (top) — spawn, delete, or move water
