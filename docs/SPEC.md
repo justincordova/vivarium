@@ -1474,7 +1474,10 @@ efficiently.
   biggest bloodline — carried on the stats cadence) are the same kind of shortcut, so
   there is always something to follow without hunting for it. Hue names repeat across
   dozens of bloodlines, so each also wears a family name hashed from its root id ("the
-  amber Vessa bloodline") — stable across views and sessions, never stored.
+  amber Vessa bloodline") — stable across views and sessions, never stored. The HUD also
+  reads the world's own clock as a calendar (day, season, night), derived on the main
+  thread from the tick and the same `TICKS_PER_DAY`/`DAYS_PER_SEASON` phases that drive
+  light and `temperatureAt`, so the words always match what creatures feel.
 - **Keyboard first.** Space play/pause, → step (shift: 100), 1–4 speed, i/s/x/[/] tools,
   g science mode, l laboratory, h panels, p photo (the canvas as a PNG), + − 0 zoom and fit, ? help, Esc to
   clear. Shortcuts are listed in the

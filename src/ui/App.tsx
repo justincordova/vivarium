@@ -93,7 +93,7 @@ function Hud(): React.ReactElement {
   const calendar = stats ? calendarAt(stats.tick, ticksPerDay, daysPerSeason) : null;
   return (
     // The panel stays click-through (canvas underneath); individual stat labels opt back
-    // into pointer events so their hover tooltips are reachable.
+    // into pointer events so their explanations can be opened.
     <div className="panel pointer-events-none w-52 p-3">
       <div className="mb-2 text-[10px] font-medium uppercase tracking-widest text-[var(--fg-mute)]">
         the world right now
