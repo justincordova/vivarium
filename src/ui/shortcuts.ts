@@ -133,15 +133,24 @@ function isRange(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && target.type === "range";
 }
 
-/** Space presses a focused control; the play/pause shortcut must not steal it. */
-function isInteractive(target: EventTarget | null): boolean {
+/**
+ * Space presses a control the user reached by keyboard; the play/pause shortcut must not
+ * steal it. A control merely left focused by a mouse click (`:focus-visible` false) does
+ * not count — there Space still means play/pause, and the shortcut swallows the click.
+ */
+function isKeyboardFocusedControl(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return (
+  const control =
     target.tagName === "BUTTON" ||
     target.tagName === "A" ||
     target.tagName === "INPUT" ||
-    target.getAttribute("role") === "button"
-  );
+    target.getAttribute("role") === "button";
+  if (!control) return false;
+  try {
+    return target.matches(":focus-visible");
+  } catch {
+    return true;
+  }
 }
 
 /** A dialog's own controls (the Laboratory's) take keys for themselves, not the world. */
@@ -188,13 +197,15 @@ export function useShortcuts(
         }
         return;
       }
-      // Esc always means "close", even from inside a field or a dialog.
-      if (e.key !== "Escape" && (isEditable(e.target) || inDialog(e.target))) return;
       // A focused slider owns its own keyboard: arrows and Home/End move it.
       if (isRange(e.target) && RANGE_KEYS.has(e.key)) return;
       const action = resolveShortcut(e);
       if (action === null) return;
-      if (action.kind === "toggle" && isInteractive(e.target)) return;
+      // Esc always means "close", even from inside a field or a dialog; `l` also closes
+      // the Laboratory from inside its own panel. Everything else belongs to the field.
+      const closes = action.kind === "escape" || (action.kind === "lab" && inDialog(e.target));
+      if (isEditable(e.target) ? action.kind !== "escape" : !closes && inDialog(e.target)) return;
+      if (action.kind === "toggle" && isKeyboardFocusedControl(e.target)) return;
       e.preventDefault();
       switch (action.kind) {
         case "toggle":
@@ -226,7 +237,11 @@ export function useShortcuts(
             s.setFollow(null);
             s.clearSpotlight();
           }
-          if (e.target instanceof HTMLElement && layer !== null) e.target.blur();
+          // Leave a text field focused: blurring commits what was typed, which is the
+          // opposite of what Esc means there.
+          if (e.target instanceof HTMLElement && layer !== null && !isEditable(e.target)) {
+            e.target.blur();
+          }
           break;
         }
         case "help":

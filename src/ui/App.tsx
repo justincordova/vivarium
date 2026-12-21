@@ -414,7 +414,7 @@ function OnboardingCaptions(): React.ReactElement | null {
     // collided with the Toolbar + its tool hint. A soft panel plate lifts the words off
     // the busy world so they stay legible over any terrain.
     <div
-      className={`pointer-events-none absolute bottom-40 left-1/2 -translate-x-1/2 sm:bottom-28 text-center transition-opacity duration-1000 ${
+      className={`pointer-events-none absolute bottom-52 left-1/2 -translate-x-1/2 sm:bottom-28 text-center transition-opacity duration-1000 ${
         phase === 1 ? "opacity-100" : "opacity-0"
       }`}
     >
@@ -450,14 +450,16 @@ const TRANSIENT_ERROR_MS = 8000;
 function PersistErrorBadge(): React.ReactElement | null {
   const persistError = useSimStore((s) => s.persistError);
   const persistErrorKind = useSimStore((s) => s.persistErrorKind);
+  const persistErrorSeq = useSimStore((s) => s.persistErrorSeq);
   const workerCrashed = useSimStore((s) => s.workerCrashed);
   const dismiss = useSimStore((s) => s.dismissError);
   const transient = !workerCrashed && isTransientError(persistErrorKind);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: persistErrorSeq restarts the fade for a repeated identical error
   useEffect(() => {
     if (persistError === null || !transient) return;
     const t = setTimeout(dismiss, TRANSIENT_ERROR_MS);
     return () => clearTimeout(t);
-  }, [persistError, transient, dismiss]);
+  }, [persistError, persistErrorSeq, transient, dismiss]);
   if (persistError === null) return null;
   // Name the subsystem that actually failed. "autosave failed" is the most alarming
   // thing this badge can say — it tells the user their world is not being kept — so it
@@ -529,6 +531,10 @@ export function App(): React.ReactElement {
   const panelsOpen = useSimStore((s) => s.panelsOpen);
   const setPanelsOpen = useSimStore((s) => s.setPanelsOpen);
   const inspecting = useSimStore((s) => s.inspected !== null);
+  // On phones the toolbar sits under the corner buttons; Terrarium's influence meter adds
+  // a row, so the docks start lower to keep their headers (the inspector's close) clear.
+  const terrarium = useSimStore((s) => s.terrarium);
+  const dockTop = terrarium ? "top-36" : "top-28";
   useShortcuts(live && !workerCrashed, helpOpen, setHelpOpen);
 
   return (
@@ -558,7 +564,7 @@ export function App(): React.ReactElement {
           {/* Phones have room for one dock: a clicked creature's card takes the screen. */}
           {panelsOpen && (
             <div
-              className={`pointer-events-none absolute left-0 top-28 bottom-16 w-64 flex-col gap-3 overflow-y-auto px-4 pb-4 md:top-3 md:flex [&>*]:pointer-events-auto ${inspecting ? "hidden" : "flex"}`}
+              className={`pointer-events-none absolute left-0 ${dockTop} bottom-32 sm:bottom-16 w-64 flex-col gap-3 overflow-y-auto px-4 pb-4 md:top-3 md:flex [&>*]:pointer-events-auto ${inspecting ? "hidden" : "flex"}`}
             >
               <Hud />
               <ControlPanel />
@@ -570,7 +576,9 @@ export function App(): React.ReactElement {
               newcomer should read first, and in the default view it is the whole dock. With
               the panels hidden, a clicked creature's card still shows. */}
           {(panelsOpen || inspecting) && (
-            <div className="pointer-events-none absolute right-0 top-28 bottom-16 flex w-[21rem] max-w-full md:top-14 flex-col items-end gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto">
+            <div
+              className={`pointer-events-none absolute right-0 ${dockTop} bottom-32 sm:bottom-16 flex w-[21rem] max-w-full md:top-14 flex-col items-end gap-3 overflow-y-auto px-4 pb-4 [&>*]:pointer-events-auto`}
+            >
               <Inspector />
               {panelsOpen && (
                 // Phones show the stats dock instead; the chronicle needs the width.

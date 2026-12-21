@@ -61,6 +61,8 @@ export function Notables(): React.ReactElement | null {
   const inspect = useSimStore((s) => s.inspect);
   const setFollow = useSimStore((s) => s.setFollow);
   const locateLineage = useSimStore((s) => s.locateLineage);
+  const spotlight = useSimStore((s) => s.spotlight);
+  const clearSpotlight = useSimStore((s) => s.clearSpotlight);
   if (stats === null) return null;
   const { eldest, prolific } = stats.notables;
   const bloodline = biggestBloodline(stats.population);
@@ -101,6 +103,18 @@ export function Notables(): React.ReactElement | null {
             title="Highlight the largest bloodline and follow its eldest member"
             onClick={() => locateLineage(bloodline.lineage)}
           />
+        )}
+        {spotlight !== null && (
+          // Phones hide the chronicle, which carries the clear chip on wider screens.
+          <div className="md:hidden">
+            <Row
+              label="highlighted"
+              hue={lineageHue(spotlight)}
+              detail={`${bloodlineName(spotlight)} ✕`}
+              title="Stop highlighting this bloodline"
+              onClick={clearSpotlight}
+            />
+          </div>
         )}
       </div>
     </div>

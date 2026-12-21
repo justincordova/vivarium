@@ -53,7 +53,7 @@ const DEATH_NOTE_MS = 6000;
 
 interface DeathNote {
   id: number;
-  age: number;
+  age: number | null;
 }
 
 export function SimCanvas(): React.ReactElement {
@@ -66,7 +66,7 @@ export function SimCanvas(): React.ReactElement {
   const fittedTo = useRef<{ w: number; h: number } | null>(null);
   const [deathNote, setDeathNote] = useState<DeathNote | null>(null);
   // Last-seen age of the followed creature, for the death caption.
-  const followAge = useRef<number>(0);
+  const followAge = useRef<{ id: number; age: number } | null>(null);
   // The followId a death note was already emitted for, so the rAF loop emits it exactly
   // once regardless of when the `setFollow(null)` store write propagates.
   const deathEmittedFor = useRef<number | null>(null);
@@ -179,7 +179,7 @@ export function SimCanvas(): React.ReactElement {
             }
           }
           if (found >= 0) {
-            followAge.current = c.age[found] as number;
+            followAge.current = { id: followId, age: c.age[found] as number };
             cam = centerOn(cam, c.x[found] as number, c.y[found] as number);
             camRef.current = cam;
             // This follow is live → re-arm the death note. Without this, re-following an
@@ -192,7 +192,13 @@ export function SimCanvas(): React.ReactElement {
             // The ref guard makes this fire exactly once even if `setFollow(null)` hasn't
             // propagated to `getState().followId` by the next frame.
             deathEmittedFor.current = followId;
-            setDeathNote({ id: followId, age: Math.round(followAge.current) });
+            // Only quote an age last seen for *this* id: a follow that never appeared in a
+            // frame has no age of its own, and must not borrow the previous follow's.
+            const seen = followAge.current;
+            setDeathNote({
+              id: followId,
+              age: seen !== null && seen.id === followId ? Math.round(seen.age) : null,
+            });
             useSimStore.getState().setFollow(null);
           }
         }
@@ -478,9 +484,10 @@ export function SimCanvas(): React.ReactElement {
       </div>
 
       {deathNote !== null && (
-        <div className="panel tabular pointer-events-auto absolute bottom-40 left-1/2 z-20 sm:bottom-28 flex -translate-x-1/2 items-center gap-3 px-3 py-1.5 text-xs text-[var(--fg-dim)]">
+        <div className="panel tabular pointer-events-auto absolute bottom-52 left-1/2 z-20 sm:bottom-28 flex -translate-x-1/2 items-center gap-3 px-3 py-1.5 text-xs text-[var(--fg-dim)]">
           <span>
-            creature #{deathNote.id} gone · age {deathNote.age.toLocaleString("en-US")}
+            creature #{deathNote.id} gone
+            {deathNote.age !== null && ` · age ${deathNote.age.toLocaleString("en-US")}`}
           </span>
           <button
             type="button"

@@ -173,11 +173,18 @@ let standingError: { reason: string; kind: PersistErrorKind } | null = null;
 
 function raiseError(reason: string, kind: PersistErrorKind): void {
   const s = useSimStore.getState();
+  // After a crash the badge holds the crash reason, which nothing may overwrite: a late
+  // export timeout would otherwise bury the one message that explains the frozen world.
+  if (s.workerCrashed) return;
   if (!isTransientError(kind)) standingError = null;
   else if (s.persistError !== null && !isTransientError(s.persistErrorKind)) {
     standingError = { reason: s.persistError, kind: s.persistErrorKind };
   }
-  useSimStore.setState({ persistError: reason, persistErrorKind: kind });
+  useSimStore.setState({
+    persistError: reason,
+    persistErrorKind: kind,
+    persistErrorSeq: s.persistErrorSeq + 1,
+  });
 }
 
 interface SimState {
@@ -250,6 +257,8 @@ interface SimState {
    * storage instead of their file.
    */
   persistErrorKind: PersistErrorKind;
+  /** Bumped on every raised error, so a repeat of the same message restarts its fade. */
+  persistErrorSeq: number;
   /**
    * Set when the worker itself died (an uncaught throw escaping its message handler).
    * Unlike `persistError` this is FATAL: the worker owns the World and the tick loop, so
@@ -419,6 +428,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   catchupEnabled: readCatchupPref(),
   persistError: null,
   persistErrorKind: "autosave",
+  persistErrorSeq: 0,
   workerCrashed: false,
   report: null,
   phase: "landing",

@@ -260,7 +260,7 @@ export function Laboratory(): React.ReactElement {
     <div
       ref={panelRef}
       tabIndex={-1}
-      className="panel absolute left-1/2 top-1/2 z-40 outline-none max-h-[calc(100vh-2rem)] w-[34rem] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-4"
+      className="panel absolute left-1/2 top-1/2 z-40 outline-none max-h-[calc(100dvh-2rem)] w-[34rem] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-4"
       role="dialog"
       aria-labelledby="lab-title"
     >

@@ -28,13 +28,22 @@ export function savePhoto(tick: number): Promise<boolean> {
   const canvas = worldCanvas;
   if (canvas === null) return Promise.resolve(false);
   return new Promise((resolve) => {
-    canvas.toBlob((png) => {
-      if (png === null) {
-        resolve(false);
-        return;
-      }
-      downloadFile(png, photoName(tick));
-      resolve(true);
-    }, "image/png");
+    try {
+      canvas.toBlob((png) => {
+        if (png === null) {
+          resolve(false);
+          return;
+        }
+        try {
+          downloadFile(png, photoName(tick));
+          resolve(true);
+        } catch {
+          resolve(false);
+        }
+      }, "image/png");
+    } catch {
+      // A tainted or zero-sized canvas makes toBlob throw instead of passing null.
+      resolve(false);
+    }
   });
 }

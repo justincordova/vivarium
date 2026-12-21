@@ -195,6 +195,7 @@ export function ControlPanel(): React.ReactElement {
           onBlur={commitSeed}
           onKeyDown={(e) => {
             if (e.key === "Enter") commitSeed();
+            if (e.key === "Escape") setSeedText(String(seed));
           }}
           className="field tabular w-14 px-1.5 py-0.5 text-xs"
           aria-label="seed for the next new world"
@@ -307,7 +308,8 @@ export function ControlPanel(): React.ReactElement {
         <button
           type="button"
           onClick={() => useSimStore.getState().takePhoto()}
-          className="ctl flex-1 px-2 py-1 text-[11px]"
+          disabled={workerCrashed}
+          className="ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40"
           title="save what the world looks like right now as a PNG (P)"
         >
           photo

@@ -55,7 +55,8 @@ export function Toolbar(): React.ReactElement {
   const active = TOOLS.find((t) => t.id === tool);
 
   return (
-    // Phones: a second row, below the panels/help buttons in the corner.
+    // Phones: a second row, below the panels/help buttons in the corner. App pushes the
+    // docks down to clear it (further in Terrarium, where the influence meter adds a row).
     <div className="absolute left-1/2 top-14 z-10 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-col items-center gap-1 md:top-4">
       {/* The budget meter only exists in Terrarium mode — in the sandbox there is no
           budget to show, and an always-present empty bar would imply a limit that is not
@@ -75,7 +76,9 @@ export function Toolbar(): React.ReactElement {
         </div>
       )}
 
-      <div className="panel flex flex-wrap items-center justify-center gap-1 p-1">
+      {/* One row that scrolls sideways on the narrowest phones rather than wrapping: a
+          second row would grow down over the docks' headers (the inspector's close). */}
+      <div className="panel flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto p-1">
         {TOOLS.map((t) => {
           const unaffordable = terrarium && t.cost > influence;
           return (
