@@ -1474,7 +1474,7 @@ efficiently.
   biggest bloodline — carried on the stats cadence) are the same kind of shortcut, so
   there is always something to follow without hunting for it.
 - **Keyboard first.** Space play/pause, → step (shift: 100), 1–4 speed, i/s/x/[/] tools,
-  g science mode, l laboratory, h panels, p photo (the canvas as a PNG), ? help, Esc to
+  g science mode, l laboratory, h panels, p photo (the canvas as a PNG), + − 0 zoom and fit, ? help, Esc to
   clear. Shortcuts are listed in the
   legend and ignored while typing or adjusting a slider.
 - **Small screens.** The side panels can be hidden (`h`), and start hidden below 768 px

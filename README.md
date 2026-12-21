@@ -28,7 +28,8 @@ and a short report tells you which bloodlines rose and fell while you were gone.
   imported elsewhere. The **photo** button (`p`) saves the current view as a PNG.
 
 Press `?` in the app for the legend and keyboard shortcuts (space to pause, arrows to step,
-`1`–`4` for speed, `l` for the laboratory, `h` to hide panels, `p` for a photo).
+`1`–`4` for speed, `+`/`-`/`0` to zoom and fit, `l` for the laboratory, `h` to hide
+panels, `p` for a photo).
 
 ## Running it
 

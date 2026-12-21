@@ -10,6 +10,7 @@
 import { useLabStore } from "@store/useLabStore";
 import { type Speed, type Tool, useSimStore } from "@store/useSimStore";
 import { useEffect } from "react";
+import { fitView, ZOOM_STEP, zoomView } from "./view";
 
 export type ShortcutAction =
   | { kind: "toggle" }
@@ -21,7 +22,9 @@ export type ShortcutAction =
   | { kind: "science" }
   | { kind: "lab" }
   | { kind: "panels" }
-  | { kind: "photo" };
+  | { kind: "photo" }
+  | { kind: "zoom"; factor: number }
+  | { kind: "fit" };
 
 /** The subset of a KeyboardEvent the resolver reads — lets tests pass plain objects. */
 export interface KeyLike {
@@ -55,6 +58,7 @@ export const SHORTCUT_HELP: ReadonlyArray<{ keys: string; does: string }> = [
   { keys: "g", does: "toggle science mode" },
   { keys: "l", does: "open / close the laboratory" },
   { keys: "h", does: "hide / show the side panels" },
+  { keys: "+ − 0", does: "zoom in · zoom out · fit the world" },
   { keys: "p", does: "save a photo of the world (PNG)" },
   { keys: "?", does: "this legend" },
 ];
@@ -82,6 +86,14 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     case "p":
     case "P":
       return { kind: "photo" };
+    case "+":
+    case "=":
+      return { kind: "zoom", factor: ZOOM_STEP };
+    case "-":
+    case "_":
+      return { kind: "zoom", factor: 1 / ZOOM_STEP };
+    case "0":
+      return { kind: "fit" };
   }
   const speed = SPEED_KEYS[e.key];
   if (speed !== undefined) return { kind: "speed", speed };
@@ -113,6 +125,9 @@ const RANGE_KEYS = new Set([
   "PageUp",
   "PageDown",
 ]);
+
+/** Keys that act again while held: stepping and zooming. */
+const REPEATABLE = new Set(["ArrowRight", "+", "=", "-", "_"]);
 
 function isRange(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && target.type === "range";
@@ -164,7 +179,7 @@ export function useShortcuts(
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.repeat && e.key !== "ArrowRight") return;
+      if (e.repeat && !REPEATABLE.has(e.key)) return;
       const s = useSimStore.getState();
       if (s.report !== null) {
         if (e.key === "Escape") {
@@ -230,6 +245,12 @@ export function useShortcuts(
           break;
         case "photo":
           s.takePhoto();
+          break;
+        case "zoom":
+          zoomView(action.factor);
+          break;
+        case "fit":
+          fitView();
           break;
       }
     };

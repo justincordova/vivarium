@@ -29,6 +29,7 @@ import { latestFrame, useSimStore } from "@store/useSimStore";
 import type { RenderFrame } from "@worker/protocol";
 import { useEffect, useRef, useState } from "react";
 import { registerWorldCanvas } from "./photo";
+import { registerView, ZOOM_STEP } from "./view";
 
 /** Pixels the pointer must move before a press counts as a drag (not a click). A little
  * generous so a quick tap with minor jitter still spawns/inspects on the first try. */
@@ -425,6 +426,13 @@ export function SimCanvas(): React.ReactElement {
     );
   };
 
+  // Both handlers only touch refs, so registering the first render's copies is enough.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  useEffect(() => {
+    registerView({ zoom: zoomByCenter, fit: fitToWorld });
+    return () => registerView(null);
+  }, []);
+
   return (
     <>
       <canvas
@@ -442,7 +450,7 @@ export function SimCanvas(): React.ReactElement {
       <div className="panel absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 translate-y-0 items-center gap-0.5 p-0.5 sm:left-auto sm:right-4 sm:translate-x-0">
         <button
           type="button"
-          onClick={() => zoomByCenter(1 / 1.25)}
+          onClick={() => zoomByCenter(1 / ZOOM_STEP)}
           className="btn-ghost tabular h-7 w-7 text-base leading-none"
           title="Zoom out"
           aria-label="zoom out"
@@ -460,7 +468,7 @@ export function SimCanvas(): React.ReactElement {
         </button>
         <button
           type="button"
-          onClick={() => zoomByCenter(1.25)}
+          onClick={() => zoomByCenter(ZOOM_STEP)}
           className="btn-ghost tabular h-7 w-7 text-base leading-none"
           title="Zoom in"
           aria-label="zoom in"

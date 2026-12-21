@@ -3,6 +3,7 @@
  */
 
 import { escapeLayer, resolveShortcut, SHORTCUT_HELP } from "@ui/shortcuts";
+import { ZOOM_STEP } from "@ui/view";
 import { describe, expect, it } from "vitest";
 
 describe("resolveShortcut", () => {
@@ -51,6 +52,15 @@ describe("resolveShortcut", () => {
     expect(resolveShortcut({ key: "p" })).toEqual({ kind: "photo" });
     expect(resolveShortcut({ key: "P" })).toEqual({ kind: "photo" });
     expect(resolveShortcut({ key: "p", metaKey: true })).toBeNull();
+  });
+
+  it("maps + - 0 onto camera zoom and fit, leaving the browser's own zoom chords", () => {
+    expect(resolveShortcut({ key: "+" })).toEqual({ kind: "zoom", factor: ZOOM_STEP });
+    expect(resolveShortcut({ key: "=" })).toEqual({ kind: "zoom", factor: ZOOM_STEP });
+    expect(resolveShortcut({ key: "-" })).toEqual({ kind: "zoom", factor: 1 / ZOOM_STEP });
+    expect(resolveShortcut({ key: "0" })).toEqual({ kind: "fit" });
+    expect(resolveShortcut({ key: "=", metaKey: true })).toBeNull();
+    expect(resolveShortcut({ key: "-", ctrlKey: true })).toBeNull();
   });
 
   it("ignores unbound keys", () => {
