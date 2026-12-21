@@ -98,3 +98,11 @@ so they aren't rediscovered as "new":
 - **Cross-engine determinism is verified on V8 only** (Node 22 and 26, macOS and
   Linux). The sim uses only IEEE-exact arithmetic (`src/sim/fmath.ts`), so SpiderMonkey
   and JavaScriptCore should agree too, but nothing runs the golden test there.
+- **Long-lived worlds sink to the Allee floor (~39 creatures)** after 50–100k ticks,
+  with plants stuck at the cap but stunted. Three small rebalances made it worse; see
+  `docs/findings/late-game-floor.md` for the measurements and the structural levers
+  (a per-cell plant cap, `matingThreshold` tied to `maxEnergy`).
+- **Direction senses are world-frame.** `WaterDirX/Y` and the kin direction are
+  absolute unit vectors, but brains have no heading sense, so they can't turn toward
+  them. A heading-relative angle (like the food/creature senses use) would make them
+  usable. `ScentGradient` is still the reserved zero input.
