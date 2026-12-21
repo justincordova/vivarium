@@ -42,7 +42,9 @@ function fmt(n: number, digits = 0): string {
  * A labelled monospace readout used across the HUD. `help` is a plain-language
  * explanation surfaced on hover — the HUD numbers are otherwise unexplained jargon
  * ("trait var", "novelty") that a newcomer has no way to interpret. The label carries
- * a dotted underline to signal it is hoverable.
+ * a dotted underline to signal it is hoverable. Hover never happens on a phone and a
+ * keyboard can't reach a `title`, so the label is also a button that unfolds the same
+ * explanation inline.
  */
 function Stat({
   label,
@@ -53,17 +55,28 @@ function Stat({
   value: string;
   help: string;
 }): React.ReactElement {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="flex items-baseline justify-between gap-4">
-      {/* Only the label re-enables pointer events, so the tooltip is reachable while the
-          rest of the HUD stays click-through to the canvas underneath. */}
-      <span
-        title={help}
-        className="pointer-events-auto cursor-help text-[10px] uppercase tracking-wider text-[var(--fg-mute)] underline decoration-dotted decoration-[rgb(var(--panel-border)/0.35)] underline-offset-2"
-      >
-        {label}
-      </span>
-      <span className="tabular text-sm text-[var(--fg)]">{value}</span>
+    <div>
+      <div className="flex items-baseline justify-between gap-4">
+        {/* Only the label re-enables pointer events, so the explanation is reachable while
+            the rest of the HUD stays click-through to the canvas underneath. */}
+        <button
+          type="button"
+          title={help}
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className="pointer-events-auto cursor-help text-[10px] uppercase tracking-wider text-[var(--fg-mute)] underline decoration-dotted decoration-[rgb(var(--panel-border)/0.35)] underline-offset-2"
+        >
+          {label}
+        </button>
+        <span className="tabular text-sm text-[var(--fg)]">{value}</span>
+      </div>
+      {open && (
+        <p className="mb-1 mt-0.5 text-[11px] normal-case leading-snug text-[var(--fg-dim)]">
+          {help}
+        </p>
+      )}
     </div>
   );
 }
