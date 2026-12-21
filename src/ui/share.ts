@@ -244,14 +244,23 @@ export async function importWorld(file: File): Promise<SaveBlob> {
   return parsed;
 }
 
+/** How long the cold-open download may take before boot gives up on it (a 3 MB asset). */
+export const COLD_OPEN_TIMEOUT_MS = 20_000;
+
 /**
  * Fetch + gunzip the pre-evolved cold-open snapshot asset (Phase 5B.2), or null if it
  * is missing/unreadable (the app then falls back to a fresh founder start). Best-effort:
- * a failed fetch must never block boot.
+ * a failed fetch must never block boot, and neither may a stalled one — after
+ * `timeoutMs` the fetch is abandoned and the player gets a fresh world instead.
  */
-export async function fetchColdOpen(url = "cold-open.viv.gz"): Promise<SaveBlob | null> {
+export async function fetchColdOpen(
+  url = "cold-open.viv.gz",
+  timeoutMs = COLD_OPEN_TIMEOUT_MS,
+): Promise<SaveBlob | null> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: abort.signal });
     if (!res.ok) return null;
     const bytes = new Uint8Array(await res.arrayBuffer());
     // Some servers (Vite dev, and any with gzip content-encoding on `.gz`) transparently
@@ -267,5 +276,7 @@ export async function fetchColdOpen(url = "cold-open.viv.gz"): Promise<SaveBlob 
     return isSaveBlob(parsed) ? parsed : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }

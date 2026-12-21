@@ -9,7 +9,7 @@
 import { type LabStatus, useLabStore } from "@store/useLabStore";
 import { useSimStore } from "@store/useSimStore";
 import { LAB_HORIZONS, type LabSample, type LabVerdict } from "@worker/lab";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -226,6 +226,17 @@ export function Laboratory(): React.ReactElement {
   const [value, setValue] = useState(() => suggestedValue(def, current));
   const [horizon, setHorizon] = useState<number>(LAB_HORIZONS[1]);
   const [confirmAdopt, setConfirmAdopt] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Move focus into the panel on open and hand it back to whatever opened it on close,
+  // so keyboard users land in the experiment and don't lose their place afterwards.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panelRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
 
   useEffect(() => {
     if (!confirmAdopt) return;
@@ -247,7 +258,9 @@ export function Laboratory(): React.ReactElement {
 
   return (
     <div
-      className="panel absolute left-1/2 top-1/2 z-40 max-h-[calc(100vh-2rem)] w-[34rem] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-4"
+      ref={panelRef}
+      tabIndex={-1}
+      className="panel absolute left-1/2 top-1/2 z-40 outline-none max-h-[calc(100vh-2rem)] w-[34rem] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-4"
       role="dialog"
       aria-labelledby="lab-title"
     >

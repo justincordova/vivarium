@@ -290,7 +290,8 @@ export function ControlPanel(): React.ReactElement {
         <button
           type="button"
           onClick={exportWorld}
-          className="ctl flex-1 px-2 py-1 text-[11px]"
+          disabled={workerCrashed}
+          className="ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40"
           title="download this evolved world as a .viv.gz file"
         >
           export
@@ -298,7 +299,8 @@ export function ControlPanel(): React.ReactElement {
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="ctl flex-1 px-2 py-1 text-[11px]"
+          disabled={workerCrashed}
+          className="ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40"
           title="load a .viv.gz world file"
         >
           import

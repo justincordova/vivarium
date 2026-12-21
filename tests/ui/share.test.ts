@@ -9,8 +9,14 @@
 import { makeConfig } from "@sim/config";
 import { serialize } from "@sim/serialize";
 import { createWorld } from "@sim/world";
-import { describe, expect, it } from "vitest";
-import { encodeHash, importWorld, parseHash, shareParamsFor } from "../../src/ui/share";
+import { describe, expect, it, vi } from "vitest";
+import {
+  encodeHash,
+  fetchColdOpen,
+  importWorld,
+  parseHash,
+  shareParamsFor,
+} from "../../src/ui/share";
 
 describe("URL hash encode/parse", () => {
   it("roundtrips a seed", () => {
@@ -138,5 +144,20 @@ describe("shareParamsFor", () => {
     const gene = Object.keys(sigma)[0] ?? "";
     sigma[gene] = (sigma[gene] ?? 0) + 1;
     expect(shareParamsFor(origin(1, table))).toBeNull();
+  });
+});
+
+describe("fetchColdOpen", () => {
+  it("gives up on a stalled download so boot can fall back to a fresh world", async () => {
+    const stalled = (_url: string, init?: RequestInit): Promise<Response> =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    vi.stubGlobal("fetch", stalled);
+    try {
+      await expect(fetchColdOpen("cold-open.viv.gz", 20)).resolves.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

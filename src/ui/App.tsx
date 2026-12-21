@@ -208,7 +208,13 @@ function ExtinctionOverlay(): React.ReactElement | null {
           Every lineage in this world is gone. Evolution ran its course and the population collapsed
           to zero — it can't recover on its own.
         </p>
-        <button type="button" onClick={restart} className="btn-accent w-full px-2 py-2 text-sm">
+        <button
+          type="button"
+          onClick={restart}
+          // biome-ignore lint/a11y/noAutofocus: an alertdialog must take focus to be announced
+          autoFocus
+          className="btn-accent w-full px-2 py-2 text-sm"
+        >
           begin a new world
         </button>
         <p className="mt-3 text-[10px] uppercase tracking-wider text-[var(--fg-mute)]">
