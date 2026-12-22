@@ -123,7 +123,7 @@ export function shareUrl(params: ShareParams): string {
 // ── Gzipped file export / import ──────────────────────────────────────────────
 
 /** Gzip a UTF-8 string via `CompressionStream` → bytes. */
-async function gzip(text: string): Promise<Uint8Array> {
+async function gzip(text: string): Promise<Uint8Array<ArrayBuffer>> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
   const buf = await new Response(stream).arrayBuffer();
   return new Uint8Array(buf);
@@ -152,7 +152,7 @@ class DecompressionLimitError extends Error {}
  * validation could run, losing everything since the last autosave. Read incrementally and
  * abort once the decoded output exceeds the cap.
  */
-async function gunzip(bytes: Uint8Array): Promise<string> {
+async function gunzip(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
   const reader = stream.getReader();
   const decoder = new TextDecoder();

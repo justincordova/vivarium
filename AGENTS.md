@@ -47,10 +47,10 @@ committing.** (lefthook runs `biome check` on staged files automatically.)
 
 | Layer | Choice / why non-obvious |
 |---|---|
-| Language | TypeScript **5.7** (pinned; do NOT let pnpm pull TS7 native compiler) |
+| Language | TypeScript **5.x** (`^5` range; do NOT let pnpm pull the TS7 native compiler) |
 | Test | Vitest, `environment: 'node'` — jsdom is banned (see gotchas) |
 | Property tests | fast-check — most sim tests are invariants over random inputs |
-| Lint/format | Biome 2.x, `indentStyle: space`. `noRestrictedImports`/`noRestrictedGlobals` scoped to `src/sim/**` enforce purity |
+| Lint/format | Biome 2.x, `indentStyle: space`; Markdown formatting and `useMathMinMax` are off (ternary clamps keep `-0` bit-exact in `sim/`). `noRestrictedImports`/`noRestrictedGlobals` scoped to `src/sim/**` enforce purity |
 | Package manager | pnpm 11 — build-script approvals live in `pnpm-workspace.yaml` `allowBuilds:` |
 | UI | React 19 (chrome only) + Zustand store; Recharts for charts; Tailwind 4 |
 | Persistence | `idb-keyval` (IndexedDB, worker-side); gzip export via `CompressionStream` |

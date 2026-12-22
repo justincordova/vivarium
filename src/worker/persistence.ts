@@ -78,9 +78,7 @@ export interface Loaded {
  * writing saves. See `loadNewest`.
  */
 export type LoadResult =
-  | ({ status: "loaded" } & Loaded)
-  | { status: "absent" }
-  | { status: "unreadable" };
+  ({ status: "loaded" } & Loaded) | { status: "absent" } | { status: "unreadable" };
 
 /** Validate + deserialize a candidate blob; returns null if it is unusable. */
 function tryLoadBlob(blob: SaveBlob | undefined): World | null {
