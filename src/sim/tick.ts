@@ -192,12 +192,14 @@ function isThreat(self: Creature, other: Creature, t: Config["tunables"]): boole
   // starving the bootstrap. (Phase-0 provisional; Phase 1 sweeps THREAT_MARGIN.)
   return attackPower(other) > defenseScale(self) * t.THREAT_MARGIN;
 }
-function isMate(self: Creature, other: Creature, t: Config["tunables"]): boolean {
+function isMate(self: Creature, other: Creature, t: Config["tunables"], scarce: boolean): boolean {
   // The cheap energy gate first, then the genetic distance over each creature's cached
   // expressed brain (the same value `distance` would re-derive from both genomes).
+  // When mates are scarce any partner will do: a small population drifts apart until
+  // nobody is compatible, then dies of old age (docs/findings/late-game-floor.md).
   return (
     other.energy > expressTrait(other.genome.matingThreshold) &&
-    expressedDistance(expressed(self), expressed(other), t) < t.SPECIES_COMPAT_THRESHOLD
+    (scarce || expressedDistance(expressed(self), expressed(other), t) < t.SPECIES_COMPAT_THRESHOLD)
   );
 }
 
@@ -289,9 +291,10 @@ function senseContext(
     };
   };
 
+  const mateScarce = world.creatures.length < t.ALLEE_POP_THRESHOLD;
   const food = nearest((o) => classifyFood(self, o), true);
   const threat = nearest((o) => isThreat(self, o, t), false);
-  const mate = nearest((o) => isMate(self, o, t), false);
+  const mate = nearest((o) => isMate(self, o, t, mateScarce), false);
 
   const cellIdx = cellIndexOf(world.config, self.x, self.y);
   const localWater = Math.min(1, (world.fields.water[cellIdx] as number) / t.WATER_CELL_MAX);

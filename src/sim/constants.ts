@@ -328,7 +328,9 @@ export const HEAL_COST = 2;
 /**
  * Genetic-distance cutoff below which two creatures are compatible. One shared
  * constant for mate classification (sensor 9), the `mate` action gate, and
- * `speciesCount` clustering — they must never diverge into two. (tunable)
+ * `speciesCount` clustering — they must never diverge into two. Mating alone waives it
+ * below `ALLEE_POP_THRESHOLD`, where a shrinking population would otherwise run out of
+ * compatible partners. (tunable)
  */
 export const SPECIES_COMPAT_THRESHOLD = 8;
 /** Fixed radius `localDensity(pos)` queries — sensor #11 and density removal share it. (tunable) */

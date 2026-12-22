@@ -104,8 +104,8 @@ so they aren't rediscovered as "new":
   Linux). The sim uses only IEEE-exact arithmetic (`src/sim/fmath.ts`), so SpiderMonkey
   and JavaScriptCore should agree too, but nothing runs the golden test there.
 - **Long-lived worlds can still dip to the Allee floor (~40 creatures).** Soil diffusion
-  (`FERTILITY_SPREAD`) fixed the lasting collapse in most seeds tested, but not every
-  dip; see `docs/findings/late-game-floor.md` for the measurements and remaining levers.
+  (`FERTILITY_SPREAD`) and any-mate breeding below the floor fixed the lasting collapse
+  in most runs tested, but not every one; see `docs/findings/late-game-floor.md` for the measurements and remaining levers.
 - **Direction senses are world-frame.** `WaterDirX/Y` and the kin direction are
   absolute unit vectors, but brains have no heading sense, so they can't turn toward
   them. A heading-relative angle (like the food/creature senses use) would make them

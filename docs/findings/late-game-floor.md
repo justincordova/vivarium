@@ -4,7 +4,8 @@
 onward, with plants pinned at the 32,768 cap. Is that a bug, and would a small
 balance change fix it?
 
-**Update — fixed by soil diffusion.** `FERTILITY_SPREAD = 0.05` shipped; see
+**Update — much improved by two changes.** `FERTILITY_SPREAD = 0.05` stops the soil
+locking energy away, and creatures below `ALLEE_POP_THRESHOLD` accept any mate. See
 "What fixed it" below. The rest of this document records the earlier diagnosis and
 the attempts that failed.
 
@@ -59,8 +60,26 @@ Each cell now shares 5% of its fertility with its four neighbours every tick
 | 3 | 118 / 110 / 105 | 119 / 112 / 113 |
 | 4 | 62 / 37 / 39 (4 species) | 111 / 115 / 119 (71 species) |
 
-Seed 2 still swings: it fell to 48 at 35k, recovered to 115 by 45k, and was at 40 at
-60k. Diffusion makes the floor less common, not impossible.
+Run on to 150,000 ticks, seed 4 held at 111–120 throughout, but **seed 2 went extinct
+at tick 139,134**. The baseline did not lose seed 2 by 150k (it swung between ~32 and
+~113), so diffusion alone was not enough.
+
+### Why seed 2 died, and the second change
+
+The last creatures were fed and hydrated; the final 18 all died of old age, childless.
+At 130k, 46 of 47 creatures had the energy to mate but only 1% of pairs were within
+`SPECIES_COMPAT_THRESHOLD` (median distance 21, cutoff 8). A small population drifts
+apart until nobody is compatible. Two variants were run from seed 2 snapshots to 170k:
+
+| start | cutoff loosens gradually below 40 | any mate below 40 (shipped) |
+|---|---|---|
+| 50k | floor (~35–47), 3 species at the end | recovers by 85k, then ~115–120 |
+| 100k | floor (~39–63) | hovers at ~39–41, never below 35 |
+| 130k | floor (~24–41) | recovers by 140k, then ~112–119 |
+
+No run went extinct. One of the three shipped-rule runs still sits near 40, so the
+floor remains possible; what changed is that a world on it can climb back out. These
+are three starts from one seed, not a proof that extinction cannot happen.
 
 Other variants from the same round, all rejected:
 

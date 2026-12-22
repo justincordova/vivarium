@@ -674,7 +674,10 @@ about each other. All "nearest" queries run over the spatial hash within
   creature is below the species-compatibility threshold **and** whose energy is
   above its own `matingThreshold` (it must be a viable partner). Mutual by
   construction of the distance metric, though each party's `matingThreshold` gate
-  is checked independently at resolve.
+  is checked independently at resolve. **When mates are scarce** (population below
+  `ALLEE_POP_THRESHOLD`) the distance test is waived and any living agent with enough
+  energy counts: a small population otherwise drifts apart until no pair is compatible,
+  then dies of old age. Species counting is unaffected.
 
 A single entity can satisfy more than one classifier (a compatible mate that is
 also large enough to be a threat); each sensor reports its own nearest

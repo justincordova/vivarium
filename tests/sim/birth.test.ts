@@ -1,6 +1,6 @@
 import { makeConfig } from "@sim/config";
 import { ACTIONS } from "@sim/constants";
-import { expressTrait } from "@sim/genetics";
+import { distance, expressTrait } from "@sim/genetics";
 import { totalEnergy, totalWater } from "@sim/stats";
 import { tick } from "@sim/tick";
 import type { Creature, World } from "@sim/types";
@@ -226,6 +226,38 @@ describe("graduated density-dependent reproduction brake", () => {
     };
     expect(peak(0.3)).toBeLessThanOrEqual(peak(0.95));
   }, 300_000);
+});
+
+describe("mating when partners are scarce", () => {
+  /** Two adjacent, well-fed creatures whose brains are far past the species cutoff. */
+  function bearsChild(alleeThreshold: number): boolean {
+    const w = twoMateWorld(1, 1);
+    w.config.brainKind = "rule"; // behaviour must not depend on the shifted weights
+    w.config.tunables.ALLEE_POP_THRESHOLD = alleeThreshold;
+    const [a, b] = w.creatures as [Creature, Creature];
+    b.genome = structuredClone(b.genome);
+    b.genome.weightsA = b.genome.weightsA.map((v) => v + 5);
+    b.genome.weightsB = b.genome.weightsB.map((v) => v + 5);
+    b.derived = undefined;
+    expect(distance(a.genome, b.genome, w.config.tunables)).toBeGreaterThan(
+      w.config.tunables.SPECIES_COMPAT_THRESHOLD,
+    );
+    const e0 = totalEnergy(w);
+    for (let i = 0; i < 50; i++) {
+      tick(w);
+      expect(totalEnergy(w)).toBe(e0);
+      if (w.creatures.some((c) => c.parentId !== null)) return true;
+    }
+    return false;
+  }
+
+  it("lets genetically distant creatures breed below the Allee threshold", () => {
+    expect(bearsChild(40)).toBe(true);
+  });
+
+  it("keeps the species barrier at or above the threshold", () => {
+    expect(bearsChild(2)).toBe(false);
+  });
 });
 
 describe("Allee low-density starvation rescue", () => {
