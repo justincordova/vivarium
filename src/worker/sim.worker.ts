@@ -34,6 +34,7 @@ import {
   lineageWorldEvent,
   numericTunables,
 } from "./frame";
+import { nextStep } from "./pacing";
 import { Autosaver, idbStore, loadNewest, type Meta } from "./persistence";
 import type { Command, Event } from "./protocol";
 
@@ -53,6 +54,8 @@ let running = false;
 let ticksPerFrame = 1;
 /** Handle for the scheduled loop step, so pause/re-init can cancel it. */
 let loopHandle: ReturnType<typeof setTimeout> | null = null;
+/** When the current loop step was due (`performance.now()` ms); see `nextStep`. */
+let stepDueAt = 0;
 
 // ── Phase 5A persistence state ───────────────────────────────────────────────
 /** The autosave coordinator (crash-safe rotating slots); null until the first boot. */
@@ -151,9 +154,9 @@ function markEdited(w: World): void {
 
 /**
  * One scheduled step: advance `ticksPerFrame` ticks, record history, then emit a
- * frame (and stats on the cadence). Paced by MS_PER_TICK via setTimeout — a Worker
- * has no rAF, and the render cadence is the main thread's job; the worker just needs
- * to keep world-time flowing at roughly the configured rate.
+ * frame (and stats on the cadence). Steps are `MS_PER_TICK` apart at every speed — a
+ * faster speed packs more ticks into each. Paced by setTimeout: a Worker has no rAF, and
+ * the render cadence is the main thread's job.
  */
 function step(): void {
   if (!running || world === null) {
@@ -168,14 +171,9 @@ function step(): void {
   if (world.tick % STATS_INTERVAL < ticksPerFrame) emitStats();
   if (world.tick % WATCH_INTERVAL < ticksPerFrame) postWatched();
 
-  // Floor the delay at 1ms so a pathological `MS_PER_TICK` (≤0, NaN — reachable via a
-  // hand-crafted `t.MS_PER_TICK=` share URL flowing into the serialized config) cannot
-  // turn the pacing setTimeout into a busy-spin that pins a core. A sane config yields
-  // the intended cadence; only a poisoned one is clamped.
-  const msPerTick = world.config.tunables.MS_PER_TICK;
-  const raw = msPerTick * ticksPerFrame;
-  const delay = Number.isFinite(raw) && raw > 1 ? raw : 1;
-  loopHandle = setTimeout(step, delay);
+  const next = nextStep(stepDueAt, performance.now(), world.config.tunables.MS_PER_TICK);
+  stepDueAt = next.dueAt;
+  loopHandle = setTimeout(step, next.delay);
 }
 
 /**
@@ -215,7 +213,10 @@ function fault(e: unknown): void {
 function start(): void {
   if (running || world === null) return;
   running = true;
-  if (loopHandle === null) step();
+  if (loopHandle === null) {
+    stepDueAt = performance.now();
+    step();
+  }
 }
 
 function stop(): void {

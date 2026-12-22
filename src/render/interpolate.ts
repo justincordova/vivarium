@@ -1,7 +1,7 @@
 /**
  * interpolate.ts — smooth creature motion between worker frames.
  *
- * The worker posts a frame every `MS_PER_TICK × ticksPerFrame` (~20 Hz), so a display
+ * The worker posts a frame every `MS_PER_TICK` (~20 Hz) at any speed, so a display
  * running at 60–120 Hz would otherwise show each position for several refreshes and
  * then jump — at 8× speed, eight ticks of travel at once. The canvas instead shows the
  * previous frame blended toward the newest one over the expected gap, i.e. one frame
