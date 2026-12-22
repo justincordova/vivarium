@@ -1174,6 +1174,7 @@ function resolvePlants(world: World, _reservoir: Compartment): void {
     ? world.plants
     : world.plants.slice().sort((a, b) => a.id - b.id);
   const plantCount = ordered.length;
+  const plantCap = world.config.gridCols * world.config.gridRows * t.PLANT_CAP_PER_CELL;
   const newSeeds: Plant[] = [];
   const lightCell = new CellCursor(world.fields.light);
   const fertilityCell = new CellCursor(world.fields.fertility);
@@ -1209,10 +1210,9 @@ function resolvePlants(world: World, _reservoir: Compartment): void {
     // Seeding: if above reproductive size, spend energy to spawn one seed. Halt when
     // the plant population is already saturated (a soft carrying-capacity cap that
     // keeps the sim tractable and bounds monoculture; Phase-0 provisional).
-    const plantCap = world.config.gridCols * world.config.gridRows * t.PLANT_CAP_PER_CELL;
-    const saturated = plantCount + newSeeds.length >= plantCap;
+    if (plantCount + newSeeds.length >= plantCap) continue;
     const seedCost = toQuantum(expressTrait(p.genome.seedInvestment));
-    if (!saturated && p.energy > seedCost * 2 && seedCost > 0) {
+    if (p.energy > seedCost * 2 && seedCost > 0) {
       const seedGenome = plantSeed(p.genome, world.rng.mutation, t);
       const disp = expressTrait(p.genome.dispersal);
       const sx = clamp(p.x + (world.rng.spawn.next() * 2 - 1) * disp, 0, world.config.worldWidth);
