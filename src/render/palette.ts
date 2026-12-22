@@ -7,7 +7,7 @@
  * pure so it is unit-testable in Node and so swapping canvas→WebGL later never
  * touches this file.
  *
- * The world is the ONLY saturated thing on screen; all chrome is grayscale — so the
+ * The world is the ONLY saturated thing on screen; the chrome is quiet themed tones — so the
  * only place color lives in the whole app is the `fillHsl`/`strokeHsl` this returns.
  */
 

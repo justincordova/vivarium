@@ -228,7 +228,7 @@ export function speciesClusters(world: World): SpeciesResult {
  * `behaviorNovelty` (PROVISIONAL — the one spec-deferred metric). Subsampled mean
  * pairwise Jensen–Shannon divergence over per-creature action histograms (plan Task
  * 1.1): sample `min(pop, NOVELTY_SAMPLE)` creatures by ascending id, normalize each
- * `actionWindow` to a distribution over the 7 actions, and average pairwise JSD.
+ * `actionWindow` to a distribution over the 8 actions, and average pairwise JSD.
  * Normalized to [0,1] by dividing by `log(2)`. Identical histograms → 0 (regardless
  * of each one's own entropy — between-creature divergence is the right proxy, not
  * within-distribution spread).

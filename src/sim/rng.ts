@@ -1,7 +1,7 @@
 /**
  * rng.ts — the determinism substrate.
  *
- * `mulberry32` with the 7 named sub-streams (SPEC.md §"RNG Discipline"). All
+ * `mulberry32` with the 8 named sub-streams (SPEC.md §"RNG Discipline"). All
  * stochastic code draws from these; the whole determinism guarantee rests here.
  *
  * The entire serializable state of a stream is its single 32-bit `state` word:
@@ -69,7 +69,7 @@ function deriveSeed(worldSeed: number, salt: number): number {
 }
 
 /**
- * Create the bundle of all 7 named sub-streams, each deterministically seeded from
+ * Create the bundle of all 8 named sub-streams, each deterministically seeded from
  * the world seed + its fixed salt. Iterates `RNG_STREAM_NAMES` (a stable ordered
  * array), never `Object.keys` (SPEC.md §Determinism).
  */

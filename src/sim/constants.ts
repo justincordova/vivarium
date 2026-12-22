@@ -550,12 +550,12 @@ export const ATTACK_DAMAGE_COEF = 2.0;
 
 /** Maximum influence a steward can bank. Caps how much can be spent in one burst. */
 export const INFLUENCE_MAX = 100;
-/** Ticks per point of influence regained — the pacing knob (100 → full in ~50 s at 1×). */
+/** Ticks per point of influence regained — the pacing knob (100 → full in ~2 min at 1×). */
 export const INFLUENCE_REFILL_TICKS = 25;
 /**
  * Costs, ordered by how much the power perturbs a world that is supposed to be evolving
  * on its own: injecting a genome nobody evolved is the strongest intervention, a
- * world-wide field shock is the "meteor" tier, and removing one creature is the mildest.
+ * local water shock (drought/flood) is the middle tier, and removing one creature is the mildest.
  */
 export const INFLUENCE_COST_SPAWN = 25;
 export const INFLUENCE_COST_DELETE = 10;
@@ -601,13 +601,13 @@ export const SPECIES_RECOMPUTE_INTERVAL = 500;
  * Trailing timescale (in ticks) of the per-creature action-fire accumulator backing
  * `behaviorNovelty`. Realized as an exponential-decay histogram with decay factor
  * `1 − 1/NOVELTY_WINDOW` (the standard bounded-memory realization of a trailing
- * window: O(7) per tick, O(7) to serialize, continuous across save/catch-up). (tunable) */
+ * window: O(8) per tick, O(8) to serialize, continuous across save/catch-up). (tunable) */
 export const NOVELTY_WINDOW = 500;
 
 /**
  * A continuous output (turn, accelerate) counts as a "fire" this tick when its
  * magnitude exceeds this threshold — gives the 2 continuous actions a well-defined
- * fire predicate alongside the 5 gated actions. (tunable) */
+ * fire predicate alongside the 6 gated actions. (tunable) */
 export const NOVELTY_ACT_EPS = 0.1;
 
 /**

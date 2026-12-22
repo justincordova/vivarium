@@ -9,7 +9,7 @@
  * and is what actually refuses the command, since it is the only place that can
  * check-and-spend atomically at a tick boundary.
  *
- * Grayscale chrome. The tools act by dispatching worker commands (SimCanvas wires the
+ * Themed (soft-organic) chrome. The tools act by dispatching worker commands (SimCanvas wires the
  * click → command); the toolbar only sets `tool` in the store.
  */
 

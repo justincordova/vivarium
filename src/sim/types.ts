@@ -26,7 +26,7 @@ export type Allele = [number, number];
  * makes the Phase 4 swap touch only `think`).
  */
 export interface Genome {
-  // Brain (see Brain Design) — diploid. Length ARROWS (380) each.
+  // Brain (see Brain Design) — diploid. Length ARROWS (420) each.
   weightsA: Float32Array; // one homolog
   weightsB: Float32Array; // the other homolog
   enabledA: Uint8Array; // 0/1 mask homolog A

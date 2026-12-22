@@ -1,6 +1,7 @@
 # Future Work — deferred features & re-evaluation protocols
 
-The beta definition-of-done is met (Phases 0–5C shipped). This document is the single
+The beta definition-of-done is met (Phases 0–7 shipped, plus the Terrarium and Laboratory
+modes). This document is the single
 home for the work that was **intentionally deferred**, plus the empirical protocols a
 future session needs to re-open decisions that were made "for now." It consolidates
 material that previously lived scattered across SPEC.md, the phase plans, and
@@ -71,8 +72,9 @@ to compare against:
 | Era | Grid / world | Worst-case rate | Cap | Bound |
 |---|---|---|---|---|
 | Phase 4 / 5C.1 | 64×64 · 200×200 | ~5.26–5.5 ms/tick | 3600 | ≈ 19.8 s |
-| Phase 6–7 | 128×128 · 1000×1000 | ~18.6 ms/tick | 1000, later 550 | ≈ 18.6 s |
-| **Current** (indexed food lookups, bounded spatial scans) | **128×128 · 1000×1000** | **~6.2 ms/tick** | **3000** | **≈ 18.6 s** |
+| Phase 6–7 | 128×128 · 1000×1000 | ~18.6 ms/tick | 1000 | ≈ 18.6 s |
+| Phase 7 (denser default) | 128×128 · 400×400 | ~34 ms/tick | 550 | ≈ 18.7 s |
+| **Current** (indexed food lookups, bounded spatial scans) | **128×128 · 400×400** | **~6.2 ms/tick** | **3000** | **≈ 18.6 s** |
 
 Saves written under a retired default cap (3600, 1000, 550) are lifted to the current
 default on load (`RETIRED_OFFLINE_CAPS` in `serialize.ts`); a deliberately chosen value is
@@ -85,8 +87,10 @@ The rate is grid-resolution-specific (SPEC §Space & Fields — grid resolution 
 catch-up-speed knob), so **enlarging the world is exactly the trigger to re-measure**.
 
 **Re-derive if** you change grid resolution, add per-tick work that scales with
-population, or target slower hardware. Re-measure with `pnpm bench` and update the
-constant + the derivation comment in `constants.ts`.
+population, or target slower hardware. Re-measure a steady-state world (a 4000-tick
+warmup over several seeds, as the `MAX_OFFLINE_TICKS` comment describes — `pnpm bench`
+warms only 600 ticks and under-reports) and update the constant + the derivation comment
+in `constants.ts`.
 
 ---
 

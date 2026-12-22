@@ -10,7 +10,7 @@
  * alleles together. A "show alleles" toggle reveals the two per-homolog sliders for users
  * who want to set heterozygous genotypes. Nothing is hidden, just tucked behind a toggle.
  *
- * Grayscale chrome, monospace numbers (SPEC.md §Visual Design).
+ * Themed (soft-organic) chrome, monospace numbers (SPEC.md §Visual Design).
  */
 
 import { INFLUENCE_COST_DELETE } from "@sim/constants";

@@ -7,8 +7,9 @@
  *
  * This file is the single source of truth for the render frame's shape. `render/`
  * (the palette + canvas) consumes `CreatureFrame` directly, so the frame is
- * guaranteed to carry every field appearance needs — enforced by the type-level
- * contract test (`tests/worker/protocol.contract.test.ts`).
+ * guaranteed to carry every field appearance needs — enforced at compile time by
+ * the renderer consuming the type, and exercised by `tests/worker/frame.test.ts` and
+ * `tests/render/palette.test.ts`.
  *
  * Not part of `sim/` — but it may only import *types* from `sim/`, never behavior.
  */

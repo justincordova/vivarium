@@ -8,7 +8,7 @@
  * makes the whole run legible at a glance: booms, crashes, and how far the world has
  * come. Hovering reads out the tick/population under the cursor.
  *
- * Grayscale chrome, monospace numbers, no animation (the only motion is the sim).
+ * Themed (soft-organic) chrome, monospace numbers, no animation (the only motion is the sim).
  */
 
 import { useSimStore } from "@store/useSimStore";

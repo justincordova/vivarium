@@ -330,8 +330,8 @@ function senseContext(
     ruleState: self.ruleState,
   };
 
-  // The 21-sensor umwelt (SPEC.md §Sensors — exact indices, polarities, normalizers;
-  // Living World Phase 6B appended 3 terrain senses).
+  // The 24-sensor umwelt (SPEC.md §Sensors — exact indices, polarities, normalizers;
+  // Living World Phase 6B appended 3 terrain senses, Phase 7A 3 kin senses).
   // Distance sensors follow the pinned polarity: 0 = adjacent, 1 = at/beyond limit /
   // absent (a null percept reads 1.0, indistinguishable from "nothing there").
   const senses = new Float32Array(SENSORS);
@@ -476,7 +476,7 @@ function shuffledIndices(n: number, rngNext: () => number): number[] {
 // ── Patchbay action decoder ──────────────────────────────────────────────────
 
 /**
- * Decode a patchbay `actions` vector (7 floats, each already in the activation's
+ * Decode a patchbay `actions` vector (8 floats, each already in the activation's
  * `[−1,1]` range) into the same `Intents` the rule policy emits, so the downstream
  * resolve path is identical for both brains (SPEC.md §Actions).
  *
@@ -486,7 +486,7 @@ function shuffledIndices(n: number, rngNext: () => number): number[] {
  *     so a negative neural output is a valid "hold" — no separate rest output.
  *   - Gated actions (2–5) fire when their output exceeds the reserved per-action
  *     threshold tunable (`EAT_THRESHOLD` … `MATE_THRESHOLD`).
- *   - `emit` (6) fires above `EMIT_THRESHOLD`.
+ *   - `emit` (6) fires above `EMIT_THRESHOLD`; `nest` (7) above `NEST_THRESHOLD`.
  *
  * Targets (which food/mate/threat) still come from the perceived percepts in the
  * `PlannedAction`, exactly as under the rule policy — the brain chooses *whether*
@@ -642,7 +642,7 @@ function resolveNests(world: World, t: Config["tunables"]): void {
  * Decay a creature's action-fire histogram one tick and add this tick's fires
  * (plan Task 1.1). Exponential-decay realization of a trailing `NOVELTY_WINDOW`:
  * every slot × `(1 − 1/NOVELTY_WINDOW)`, then a fired action's slot += 1. Fire
- * predicates: the 5 gated actions fire when their gate fired (the intent); the 2
+ * predicates: the 6 gated actions fire when their gate fired (the intent); the 2
  * continuous outputs fire when `|output| > NOVELTY_ACT_EPS`. Pure per-creature
  * mutation of `actionWindow`; the result is read only by `stats.ts`, never `think()`.
  */

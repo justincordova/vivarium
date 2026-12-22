@@ -140,8 +140,8 @@ ui/       React chrome only — panels, charts, inspector. Never calls tick()
   `world.config.brainKind` (`'rule' | 'patchbay'`). The brain *representation* is
   confined to `brain.ts`, but the swap was not literally one file: the rule policy
   reads a hand-built `RuleContext` and emits `Intents` directly, so wiring the
-  patchbay in also required a **sensor-vector builder** (world → 18 floats) and an
-  **action-vector decoder** (7 floats → the same `Intents`) at the `tick.ts` seam.
+  patchbay in also required a **sensor-vector builder** (world → 24 floats since Phase 7) and an
+  **action-vector decoder** (8 floats → the same `Intents`) at the `tick.ts` seam.
   Both brains then share the identical resolve path.
 - **`worker/`** — `sim.worker.ts` (owns the `World`, runs ticks, autosaves),
   `protocol.ts` (message types, imported by both sides). Never posts the whole
@@ -150,7 +150,7 @@ ui/       React chrome only — panels, charts, inspector. Never calls tick()
 - **`render/`** — `canvas.ts` (`draw(snapshot, ctx, camera)`), `camera.ts`,
   `palette.ts` (genome → appearance).
 - **`ui/`** — `App`, `SimCanvas` (canvas ref + rAF loop), `ControlPanel`,
-  `Charts`, `Inspector`, `Lineage`. Reads a Zustand store.
+  `Charts` (population, lineage and trait charts), `Inspector`. Reads a Zustand store.
 - **`scripts/`** — `headless.ts` (run N ticks in Node, dump CSV), `sweep.ts`
   (sample K configs, run in parallel, rank by world-health).
 
@@ -274,7 +274,7 @@ call earlier in the tick shifts every downstream draw, changing every existing
 seed's world and breaking every shareable-seed URL and the cold-open snapshot.
 
 **Decision:** the RNG is organized as **named sub-streams**, one per subsystem.
-The full v1 set is:
+The full set (v1's seven plus `terrain`, added in Phase 6) is:
 
 | Sub-stream | Consumers |
 |---|---|
@@ -285,6 +285,7 @@ The full v1 set is:
 | `resolve` | contest draws (escape check, attacker-wins roll) |
 | `field-noise` | field diffusion/decay noise |
 | `spawn` | founder placement + founder genome jitter, plant seeding, seed dispersal |
+| `terrain` | terrain generation at `createWorld` (Phase 6) |
 
 `resolve-shuffle` (the *order* agents are processed) and `resolve` (the contest
 *coin-flips*) are **deliberately separate streams**: were they one, adding a
@@ -325,6 +326,7 @@ interface Genome {
   matingThreshold: [number, number];
   maxLifespan: [number, number];
   digestionEfficiency: [number, number];
+  sociality: [number, number];         // Phase 7 (save v5): 0 solitary ↔ 1 gregarious; heritable, no direct effect yet
 
   // Appearance — neutral, drifts freely, carries lineage. Diploid so hybrids
   // are visibly hybrid.
@@ -345,7 +347,7 @@ The arrow's active bit is `enabled[k] = enabledA[k] | enabledB[k]`
 gets stored, inherited, and mutated. Wherever this spec writes `weights[k]` in the
 forward pass, it means this derived mean.
 
-**The derived pair is cached, not recomputed per tick.** Recomputing 350 means
+**The derived pair is cached, not recomputed per tick.** Recomputing 420 means
 and OR-ed bits for every creature on every `think` would dominate the tick budget
 that sizes `MAX_OFFLINE_TICKS` (see Benchmarks). The derived `weights`/`enabled`
 arrays are computed once at **birth** (after crossover + mutation assemble the
@@ -388,7 +390,7 @@ the same arrow in every creature that ever lives.** This is what makes sexual
 crossover and the species-distance metric both trivial and correct — it dissolves
 the competing-conventions problem that NEAT needs historical markings to solve.
 
-**Starting skeleton — 18 sensors, 10 hidden, 7 actions:**
+**Starting skeleton — 18 sensors, 10 hidden, 7 actions** (the v1 geometry; Phases 6–7 grew the geometry to 24 sensors, 10 hidden and 8 actions (420 arrows); see Living World redesign):
 
 | Connection group | Arithmetic | Arrows |
 |---|---|---|
@@ -558,7 +560,7 @@ long-horizon re-run of these instruments.
 ### The sensor/action ladder — walk in order, do not jump to the top
 
 Richer behavior is added one rung at a time. The v1 skeleton (18 sensors, 7
-actions) sits on rungs 1–3; higher rungs are post-beta version bumps. This ladder
+actions; 24 and 8 since Phases 6–7) sits on rungs 1–3; higher rungs are post-beta version bumps. This ladder
 is the referent behind every "deferred to the sensor/action ladder" note elsewhere
 in this spec.
 
@@ -588,7 +590,7 @@ in this spec.
 
 ---
 
-## Sensors — the umwelt (18 inputs)
+## Sensors — the umwelt (24 inputs: v1's 18 plus Phase 6 terrain and Phase 7 kin senses)
 
 This list **is** what a creature can perceive; evolution can only exploit what is
 here. It fixes the input-vector length permanently. Reserved now; some may be fed
@@ -636,7 +638,13 @@ quantity.
 | 14 | local water | 0..1 | water-field sample (drives `drink` seeking) |
 | 15 | local fertility | 0..1 | fertility-field sample (soil richness) |
 | 16 | scent value at self | 0..1 | emitted-signal field |
-| 17 | scent gradient direction | −1..1 | direction of increasing scent — **fed 0 in v1** (the one reserved sensor deferred per "add sensors slowly"; all other 17 are live) |
+| 17 | scent gradient direction | −1..1 | direction of increasing scent — **fed 0 in v1** (the one reserved sensor deferred per "add sensors slowly"; all others are live) |
+| 18 | local biome | 0..1 | terrain biome of own cell ÷ 4 (Phase 6) |
+| 19 | water direction x | −1..1 | world-frame unit vector toward the nearest water cell; 0 if none in range (Phase 6) |
+| 20 | water direction y | −1..1 | as above (Phase 6) |
+| 21 | kin direction x | −1..1 | world-frame unit vector toward the nearest same-bloodline creature in sense radius; 0 if none (Phase 7) |
+| 22 | kin direction y | −1..1 | as above (Phase 7) |
+| 23 | kin density | 0..1 | same-bloodline neighbours in sense radius ÷ (2 × `REPRO_CROWD_LIMIT`) (Phase 7) |
 
 **Field sampling at continuous positions uses nearest-cell lookup** (deterministic
 and cheap), not bilinear interpolation. Vision is **nearest-object scalars, not
@@ -674,7 +682,7 @@ independently.
 
 ---
 
-## Actions (7 outputs)
+## Actions (8 outputs)
 
 | # | Action | Type | Effect |
 |---|---|---|---|
@@ -685,6 +693,7 @@ independently.
 | 4 | attack | gated | initiate combat with nearest agent in reach (see Contests) |
 | 5 | mate | gated | attempt reproduction with nearest compatible mate in reach |
 | 6 | emit scent | intensity | write into the scent field at own position |
+| 7 | nest | gated | build or reinforce a nest for its bloodline at own position (Phase 7; `NEST_THRESHOLD`) |
 
 Gated actions fire when their output exceeds a threshold *(tunable)*. No
 `rest`, `share/give-energy`, or second signal channel — deliberately excluded to
@@ -1100,11 +1109,11 @@ adding a contest draw never perturbs the processing order.
 
 `sense → think → act → resolve`, double-buffered.
 
-1. **Sense (double-buffered).** Every agent reads its 18 sensors from an
+1. **Sense (double-buffered).** Every agent reads its 24 sensors from an
    **immutable snapshot** of the previous world state. No agent sees another's
    move this tick → no first-mover advantage.
 2. **Think.** Each brain runs its forward pass (or the rule-based policy in
-   Phases 0–3) on its senses + recurrent memory, producing 7 action outputs.
+   Phases 0–3) on its senses + recurrent memory, producing 8 action outputs.
 3. **Act.** Intended actions are collected (not yet applied).
 4. **Resolve.** Applied as a **fixed sequence of sub-phases**, so the whole tick is
    deterministic end to end:
@@ -1176,8 +1185,8 @@ Allee effect makes small populations spiral.
   emergent behavior. Under `brainKind:'rule'` the founder template is left as the
   sparse random base (the rule policy ignores brain arrays), so rule-world founder
   fingerprints are unchanged.
-- A **pure-noise start** is offered as a config option for those who want to watch
-  bootstrapping succeed or fail.
+- A **pure-noise start** (founders with unstructured brains, to watch bootstrapping
+  succeed or fail) was planned as a config option but is **not implemented**.
 - Note: in Phases 0–3 agents are rule-based, so the founder-brain decision only
   becomes live at Phase 4. Clustering + plant pre-seeding are needed from Phase 0.
 
@@ -1316,7 +1325,7 @@ summer adaptation is winter maladaptation — the optimum *moves*).
   the canonical save shape to two homologs per creature.
 - **Rotating slot pair** (`world:a`, `world:b`) with a `meta` record pointing at
   the newest valid one — a crash mid-write loses one autosave, not the world.
-- Autosave on an interval (~30s sim time) **and** on `visibilitychange`. **Never
+- Autosave on an interval (~30 s wall-clock) **and** on `visibilitychange`. **Never
   rely on `beforeunload`** (doesn't fire when a mobile browser kills the tab).
 - Store `lastSavedRealTime` in the snapshot (needed for catch-up).
 - **Free test:** 500 ticks → serialize → deserialize → 500 more ≡ a straight
@@ -1353,7 +1362,7 @@ for (let i = 0; i < ticksOwed; i++) tick(world);
   saves by earlier builds (3,600 / 1,000 / 550) are lifted to the current default on load.
 - **Catch-up runs stripped down:** no rendering, stats sampled every 100th tick,
   lineage recorded as aggregate counts (not tree nodes), progress posted every
-  ~5,000 ticks.
+  500 ticks.
 - **"While you were away" report** — the retention mechanic. Lead with drama
   ("Generation 4,802. The northern herbivores are extinct. A new predator lineage
   doubled in size."), powered by an event log `{ tick, realTime, event }` stored
@@ -1448,8 +1457,9 @@ efficiently.
   behavior.)*
 - **Onboarding welcomes, then gets out of the way** — not a forced tutorial, but a
   newcomer must be able to understand the world. A **persistent, reopenable legend**
-  decodes the visual language (hue = lineage, angular = carnivore, spikes =
-  armor/toxicity, washed-out = starving, ring = age); a reopenable **help/controls**
+  decodes the visual language (colour = an inherited, drifting colour gene; plump = plant-eater, lean = hunter; back
+  plates = armor; flank spots = toxicity; more legs = speed; washed-out = starving; ring
+  = age); a reopenable **help/controls**
   affordance and **on-screen zoom controls** make interaction discoverable; and a
   short, dismissible, **re-openable** first-run coachmark points at both. *(This
   supersedes the one-shot fade-out cold-open captions: comprehension is now
@@ -1499,7 +1509,7 @@ prices them and scores the world.
   It refills **per tick** (`INFLUENCE_REFILL_TICKS` per point up to `INFLUENCE_MAX`), never
   per wall-clock second, so offline catch-up refills it for free with no separate path.
 - **Costs are ordered by how much they perturb the world:** spawn 25 (a genome that did not
-  evolve), delete 10, drought/flood 40 (a world-wide field shock). The budget is a pacing
+  evolve), delete 10, drought/flood 40 (moves water around a small area of cells). The budget is a pacing
   device: you must choose *when* to intervene.
 - **The worker is the rule, the UI a hint.** An unaffordable command is a no-op rejected
   atomically in the worker; the UI also disables the button.
@@ -1567,8 +1577,9 @@ instrument, grayscale-only chrome, no game UI" direction.)*
   collapsible, scrollable left+right docks) — panels never clip or overlap, and the
   canvas is never squeezed off-screen. *(This supersedes the floating
   absolute-positioned panels.)*
-- **Trails:** don't fully clear the canvas each frame — fill with a low-alpha
-  black rect for near-free motion blur.
+- **No trails:** every frame repaints the whole viewport (cached terrain bitmap, then
+  creatures), so identical frames are skipped; motion is smoothed by blending creature
+  positions between worker frames (`render/interpolate.ts`).
 - Fields drawn as a low-opacity underlay to an offscreen canvas every N ticks.
 - Timeline scrubber with tick marks at extinction events.
 
@@ -1584,8 +1595,10 @@ frame rate under density:
 | Size | `size` |
 | Hue | `hue` (neutral lineage marker) |
 | Saturation | current energy (starving = washed out) |
-| Shape (round ↔ angular) | `diet`, interpolated |
-| Spikes / ornaments | defense & display genes (`armor`, `toxicity`) |
+| Body (plump ↔ lean) | `diet`, interpolated |
+| Leg pairs, tail | `speed` |
+| Dorsal plates | `armor` |
+| Warning spots | `toxicity` |
 | Faint outline ring | age |
 
 ---
@@ -1622,7 +1635,7 @@ These do not block `types.ts` and can be resolved during the relevant phase:
 - Exact numeric tuning of every *(tunable)* constant — the point of the Phase 1
   sweep; deliberately not fixed here.
 - `behaviorNovelty` precise formula beyond the action-distribution-entropy proxy.
-- Whether the pure-noise start ever becomes the default (empirical, Phase 1).
+- Whether to build the pure-noise start at all (planned, never implemented).
 - Whether to add ray-cast vision, a second signal channel, or a share-energy
   action (each a version bump; deferred to the sensor/action ladder).
 - When (if ever) to swap PatchbayBrain → NeatBrain (gated on the two instruments).

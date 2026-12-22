@@ -20,7 +20,8 @@ landing page says how long ago you left and how far the world had got.
   extinctions in plain language, and every bloodline has its own family name. Click an
   entry to find and follow a living member of that bloodline; the rest of the world dims
   so the whole line stands out. The HUD keeps the calendar: day, season and night.
-- **Intervene.** Spawn, delete, edit genes, add or drain water, and change world
+- **Intervene.** Spawn, delete, edit genes, move water (drought and
+  flood), and change world
   settings such as mutation rate or plant growth. In **terrarium mode** those powers cost
   influence, which refills slowly.
 - **Experiment.** The **laboratory** forks the live world, changes one setting on one
@@ -30,9 +31,10 @@ landing page says how long ago you left and how far the world had got.
   reproduces it exactly. Any world, evolved or hand-edited, can be exported to a file and
   imported elsewhere. The **photo** button (`p`) saves the current view as a PNG.
 
-Press `?` in the app for the legend and keyboard shortcuts (space to pause, arrows to step,
-`1`–`4` for speed, `+`/`-`/`0` to zoom and fit, `l` for the laboratory, `h` to hide
-panels, `p` for a photo).
+Press `?` in the app for the legend and every keyboard shortcut: space to pause, `→` to
+step (`shift` for 100), `1`–`4` for speed, `+`/`-`/`0` to zoom and fit, `i` `s` `x` `[`
+`]` for the tools, `esc` to close or deselect, `g` for science mode, `l` for the
+laboratory, `h` to hide panels and `p` for a photo.
 
 ## Running it
 
@@ -82,8 +84,8 @@ Two invariants hold everything together:
 
 - [`docs/SPEC.md`](docs/SPEC.md) is the full simulation specification, including the
   reasoning behind each rule.
-- [`docs/designs/`](docs/designs) holds feature designs (terrain and society, the UI,
-  terrarium, laboratory).
+- [`docs/designs/`](docs/designs) keeps the rationale behind shipped designs (terrain
+  and society, the UI).
 - [`docs/findings/`](docs/findings) records experimental results that drove decisions.
 - [`docs/VERSIONING.md`](docs/VERSIONING.md) explains the milestone tags and the save
   format version.
