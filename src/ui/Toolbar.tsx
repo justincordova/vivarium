@@ -112,7 +112,7 @@ export function Toolbar(): React.ReactElement {
         })}
       </div>
       {active && (
-        <span className="tabular pointer-events-none hidden text-[10px] uppercase tracking-widest text-[var(--fg-mute)] [text-shadow:0_1px_2px_rgb(0_0_0/0.8)] lg:block">
+        <span className="panel tabular pointer-events-none hidden px-2 py-1 text-[10px] uppercase tracking-widest text-[var(--fg-dim)] lg:block">
           {active.hint}
         </span>
       )}

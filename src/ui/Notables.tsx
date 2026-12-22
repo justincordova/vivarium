@@ -41,13 +41,15 @@ function Row({
       type="button"
       title={title}
       onClick={onClick}
-      className="pointer-events-auto flex w-full items-center justify-between gap-3 rounded px-1 py-0.5 text-left hover:bg-[rgb(var(--panel-border)/0.12)]"
+      className="pointer-events-auto flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left hover:bg-[rgb(var(--panel-border)/0.12)]"
     >
-      <span className="text-[10px] uppercase tracking-wider text-[var(--fg-mute)]">{label}</span>
-      <span className="tabular flex items-center gap-1.5 text-xs text-[var(--fg)]">
+      <span className="whitespace-nowrap text-[10px] uppercase tracking-wide text-[var(--fg-mute)]">
+        {label}
+      </span>
+      <span className="tabular flex items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--fg)]">
         <span
           aria-hidden
-          className="inline-block h-2 w-2 rounded-full"
+          className="inline-block h-2 w-2 shrink-0 rounded-full"
           style={{ background: `hsl(${hue} 70% 60%)` }}
         />
         {detail}
@@ -92,7 +94,7 @@ export function Notables(): React.ReactElement | null {
         )}
         {prolific !== null && (
           <Row
-            label="biggest family"
+            label="family"
             hue={lineageHue(prolific.lineage)}
             detail={`${prolific.value} ${prolific.value === 1 ? "child" : "children"}`}
             title="Follow the creature with the most living children"
@@ -101,9 +103,9 @@ export function Notables(): React.ReactElement | null {
         )}
         {bloodline !== null && (
           <Row
-            label="biggest bloodline"
+            label="bloodline"
             hue={lineageHue(bloodline.lineage)}
-            detail={`${bloodlineName(bloodline.lineage)} · ${bloodline.count} alive`}
+            detail={`${bloodlineName(bloodline.lineage)} · ${bloodline.count}`}
             title="Highlight the largest bloodline and follow its eldest member"
             onClick={() => locateLineage(bloodline.lineage)}
           />

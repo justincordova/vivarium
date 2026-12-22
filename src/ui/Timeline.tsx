@@ -42,6 +42,8 @@ export function Timeline(): React.ReactElement | null {
       (p, i) => `${i === 0 ? "M" : "L"}${xOf(p.tick).toFixed(2)},${yOf(p.population).toFixed(2)}`,
     )
     .join(" ");
+  const lastTick = points[points.length - 1]?.tick ?? maxTick;
+  const area = `${path} L${xOf(lastTick).toFixed(2)},${H} L${xOf(minTick).toFixed(2)},${H} Z`;
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>): void => {
     const svg = svgRef.current;
@@ -83,7 +85,7 @@ export function Timeline(): React.ReactElement | null {
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
-        className="h-7 w-full cursor-default"
+        className="h-9 w-full cursor-default"
         onPointerMove={onMove}
         onPointerLeave={() => setHover(null)}
         role="img"
@@ -108,7 +110,15 @@ export function Timeline(): React.ReactElement | null {
             />
           ))}
         {/* Population history — warm aqua trace. */}
-        <path d={path} fill="none" stroke="#5eeabe" strokeWidth={0.6} />
+        <path d={area} fill="#5eeabe" fillOpacity={0.12} />
+        <path
+          d={path}
+          fill="none"
+          stroke="#5eeabe"
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
         {/* Hover marker. */}
         {hover !== null && (
           <line

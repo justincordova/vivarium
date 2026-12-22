@@ -277,12 +277,12 @@ export function ControlPanel(): React.ReactElement {
       </label>
 
       {/* Share (URL) + export/import (file) — Phase 5A.4. */}
-      <div className="mt-2.5 flex gap-1.5 border-t border-[rgb(var(--panel-border)/0.1)] pt-2.5">
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-[rgb(var(--panel-border)/0.1)] pt-2.5">
         <button
           type="button"
           onClick={copyShare}
           disabled={share === null}
-          className="ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40"
+          className="ctl px-2 py-1 text-[11px] disabled:opacity-40"
           title={
             share === null
               ? "this world has no share link (it predates them or was made with other settings) — use export"
@@ -295,7 +295,7 @@ export function ControlPanel(): React.ReactElement {
           type="button"
           onClick={exportWorld}
           disabled={workerCrashed}
-          className="ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40"
+          className="ctl px-2 py-1 text-[11px] disabled:opacity-40"
           title="download this evolved world as a .viv.gz file"
         >
           export
@@ -304,7 +304,7 @@ export function ControlPanel(): React.ReactElement {
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={workerCrashed}
-          className="ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40"
+          className="ctl px-2 py-1 text-[11px] disabled:opacity-40"
           title="load a .viv.gz world file"
         >
           import
@@ -313,7 +313,7 @@ export function ControlPanel(): React.ReactElement {
           type="button"
           onClick={() => useSimStore.getState().takePhoto()}
           disabled={workerCrashed}
-          className="ctl flex-1 px-2 py-1 text-[11px] disabled:opacity-40"
+          className="ctl px-2 py-1 text-[11px] disabled:opacity-40"
           title="save what the world looks like right now as a PNG (P)"
         >
           photo
