@@ -137,6 +137,6 @@ describe("cross-platform golden world", () => {
   // new value on a second platform (e.g. `docker run node:22`), because a hash that
   // agrees only with itself proves nothing.
   it("seed 1 after 300 ticks has the pinned fingerprint on every platform", () => {
-    expect(stateHash(1, 300)).toBe("ec3ca8df06a47899");
+    expect(stateHash(1, 300)).toBe("19b3edd6ea905b84");
   });
 });

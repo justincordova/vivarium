@@ -517,7 +517,7 @@ function deActionWindow(saved: number[] | undefined): Float32Array {
  * wholesale instead would quietly reset a saved world's mutation sigmas on every load.
  */
 /** Past defaults of `MAX_OFFLINE_TICKS` (see constants.ts for each derivation). */
-const RETIRED_OFFLINE_CAPS: readonly number[] = [3600, 1000, 550];
+const RETIRED_OFFLINE_CAPS: readonly number[] = [3600, 1000, 550, 3000];
 
 function reconcileTunables(loaded: Tunables | undefined): Tunables {
   const defaults = makeDefaultConfig().tunables;

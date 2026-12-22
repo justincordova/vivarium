@@ -864,6 +864,11 @@ every tick. There is no epsilon.
    fertility cell and loses exactly that amount; at 0 it is removed. A scavenger
    `eat`-ing a corpse transfers corpse energy to itself (diet-scaled, inefficiency
    → fertility, as in step 3).
+   **Soil diffuses.** Each tick every cell shares a fraction *(tunable,
+   `FERTILITY_SPREAD`)* of its fertility equally among its four neighbours, sized from
+   the pre-pass field and moved in whole quanta. Without it, energy from deaths stays
+   locked in corpse hotspots and most plants never meet the growth threshold
+   (`docs/findings/late-game-floor.md`).
 6. **Fertility field → plants.** Plants draw fertility to grow (step 2), closing
    the loop back to the reservoir via metabolism and decay.
 7. **Parents → offspring (birth).** A newborn's starting energy is **transferred
@@ -1357,9 +1362,9 @@ for (let i = 0; i < ticksOwed; i++) tick(world);
 ```
 
 - **`MAX_OFFLINE_TICKS` is mandatory** and chosen (after benchmarking) so the
-  worst case is under ~20 seconds of catch-up. Currently **3,000** (worst measured
-  world ≈6.2 ms/tick after the indexed-food-lookup perf pass); caps baked into older
-  saves by earlier builds (3,600 / 1,000 / 550) are lifted to the current default on load.
+  worst case is under ~20 seconds of catch-up. Currently **1,600** (worst measured
+  world ≈12.1 ms/tick with soil diffusion on); caps baked into older
+  saves by earlier builds (3,600 / 1,000 / 550 / 3,000) are moved to the current default on load.
 - **Catch-up runs stripped down:** no rendering, stats sampled every 100th tick,
   lineage recorded as aggregate counts (not tree nodes), progress posted every
   500 ticks.

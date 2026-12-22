@@ -73,8 +73,8 @@ export class EnergyCursor implements Compartment {
 }
 
 /**
- * Move exactly `qty` integer quanta from `from` to `to`. **This is the only
- * sanctioned way to move energy or water.** Guards:
+ * Move exactly `qty` integer quanta from `from` to `to`. **This and its
+ * variants below are the only sanctioned way to move energy or water.** Guards:
  *  - `qty` must be a non-negative integer (a non-integer or negative amount is a
  *    programming error — throws, not silently clamps, so bugs surface in tests);
  *  - `qty` must not exceed `from`'s current contents (never overdraw a compartment
@@ -98,6 +98,19 @@ export function transfer(from: Compartment, to: Compartment, qty: number): numbe
   from.add(-qty);
   to.add(qty);
   return qty;
+}
+
+/**
+ * `transfer` between two cells of one field array, with the same guards and no
+ * compartment objects — soil diffusion makes four of these per cell per tick.
+ */
+export function transferCells(arr: Int32Array, from: number, to: number, qty: number): void {
+  const available = arr[from] as number;
+  if (!Number.isInteger(qty) || qty < 0 || qty > available) {
+    throw new Error(`transferCells: cannot move ${qty} of ${available}`);
+  }
+  arr[from] = available - qty;
+  arr[to] = (arr[to] as number) + qty;
 }
 
 /**

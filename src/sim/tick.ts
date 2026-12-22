@@ -28,6 +28,7 @@ import {
   fieldCompartment,
   toQuantum,
   transfer,
+  transferCells,
   transferUpTo,
 } from "./energy";
 import * as fm from "./fmath";
@@ -1256,6 +1257,8 @@ function resolveFields(world: World, reservoir: Compartment): void {
   }
   world.corpses = corpseSurvivors;
 
+  spreadFertility(world);
+
   // hydration decay: each creature loses a fraction back to its local water cell.
   for (let i = 0; i < world.creatures.length; i++) {
     const c = world.creatures[i] as Creature;
@@ -1305,6 +1308,28 @@ function resolveFields(world: World, reservoir: Compartment): void {
 
   // age creatures.
   for (let i = 0; i < world.creatures.length; i++) (world.creatures[i] as Creature).age++;
+}
+
+/**
+ * Soil diffusion: each cell sends an equal share of `FERTILITY_SPREAD` to each in-bounds
+ * neighbour. Shares are sized from the pre-pass field, so the result does not depend on
+ * scan order, and four floored quarters can never overdraw the source.
+ */
+function spreadFertility(world: World): void {
+  const { gridCols: cols, gridRows: rows, tunables: t } = world.config;
+  const soil = world.fields.fertility;
+  const before = soil.slice();
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const i = row * cols + col;
+      const share = Math.floor(((before[i] as number) * t.FERTILITY_SPREAD) / 4);
+      if (share === 0) continue;
+      if (col > 0) transferCells(soil, i, i - 1, share);
+      if (col < cols - 1) transferCells(soil, i, i + 1, share);
+      if (row > 0) transferCells(soil, i, i - cols, share);
+      if (row < rows - 1) transferCells(soil, i, i + cols, share);
+    }
+  }
 }
 
 // ── math helpers ─────────────────────────────────────────────────────────────

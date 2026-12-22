@@ -90,6 +90,8 @@ describe("history sampling", () => {
   it("lineage roots keep only living creatures, and live roots are unchanged", () => {
     const w = runWithHistory(5, 3000);
     const alive = w.creatures.map((c) => c.id).sort((a, b) => a - b);
+    const founders = createWorld(5, makeConfig({})).creatureIds;
+    expect(founders.some((id) => !alive.includes(id))).toBe(true);
     expect(
       Object.keys(w.lineageRoots)
         .map(Number)

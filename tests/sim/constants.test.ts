@@ -111,6 +111,7 @@ describe("constants — presence check (every name a later Phase 0 task referenc
       "PLANT_GROWTH_MAX",
       "LIGHT_THRESHOLD",
       "FERTILITY_THRESHOLD",
+      "FERTILITY_SPREAD",
       // healing
       "HEAL_ENERGY_THRESHOLD",
       "HEAL_RATE",

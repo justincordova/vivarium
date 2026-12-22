@@ -5,6 +5,7 @@ import {
   fieldCompartment,
   toQuantum,
   transfer,
+  transferCells,
   transferUpTo,
 } from "@sim/energy";
 import { totalEnergy, totalWater } from "@sim/stats";
@@ -161,6 +162,16 @@ describe("stats — totalEnergy / totalWater equal the hand-summed compartments"
 // ── transfer helpers: round-trip conserves, rejects over-transfer / mint ─────────
 
 describe("energy — transfer guards conservation", () => {
+  it("transferCells moves between cells and refuses an overdraw, fraction or negative", () => {
+    const field = new Int32Array([10, 0]);
+    transferCells(field, 0, 1, 4);
+    expect([...field]).toEqual([6, 4]);
+    for (const bad of [7, 0.5, -1, Number.NaN]) {
+      expect(() => transferCells(field, 0, 1, bad)).toThrow();
+    }
+    expect([...field]).toEqual([6, 4]);
+  });
+
   function pair(a: number, b: number): [Record<"v", number>, Record<"v", number>] {
     return [{ v: a }, { v: b }];
   }

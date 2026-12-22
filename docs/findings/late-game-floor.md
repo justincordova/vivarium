@@ -4,7 +4,11 @@
 onward, with plants pinned at the 32,768 cap. Is that a bug, and would a small
 balance change fix it?
 
-**Short answer:** it is not a bug. ~39 is the **Allee rescue floor**
+**Update — fixed by soil diffusion.** `FERTILITY_SPREAD = 0.05` shipped; see
+"What fixed it" below. The rest of this document records the earlier diagnosis and
+the attempts that failed.
+
+**Short answer (before the fix):** it is not a bug. ~39 is the **Allee rescue floor**
 (`ALLEE_POP_THRESHOLD = 40`). Below 40 creatures, `resolveRemovals` refills a
 starving creature from the solar reservoir instead of letting it die. The floor
 keeps worlds alive (without it seed 1 dies out around tick 90k), but it also hides
@@ -37,13 +41,39 @@ which seeds stagnate rather than raising the level a world settles at. They woul
 also have changed every trajectory, forcing a new cold-open asset and a re-pinned
 golden fingerprint, so the baseline stays.
 
+## What fixed it: letting the soil spread
+
+Following the energy ledger over a full run showed where it goes: by tick 25k about
+80% of all energy sat in the **fertility field**, in hotspots where creatures die.
+Plants elsewhere fail the fertility gate and stay stunted while still holding a slot
+under the global plant cap. In seed 4 that also selected for weeds: mean
+`seedInvestment` fell from 47 to 2.3 and plant energy to ~4.
+
+Each cell now shares 5% of its fertility with its four neighbours every tick
+(`spreadFertility` in `tick.ts`, conserved exactly). Same method, 60,000 ticks:
+
+| seed | baseline pop at 40k / 50k / 60k | with diffusion |
+|---|---|---|
+| 1 | 116 / 116 / 77 | 116 / 116 / 111 |
+| 2 | 108 / 39 / 39 | 106 / 97 / 40 |
+| 3 | 118 / 110 / 105 | 119 / 112 / 113 |
+| 4 | 62 / 37 / 39 (4 species) | 111 / 115 / 119 (71 species) |
+
+Seed 2 still swings: it fell to 48 at 35k, recovered to 115 by 45k, and was at 40 at
+60k. Diffusion makes the floor less common, not impossible.
+
+Other variants from the same round, all rejected:
+
+| variant | outcome |
+|---|---|
+| plants grow on light alone | seed 3 extinct at 17.6k; seed 4 on the floor from 25k |
+| light alone, drawing fertility before light | seeds 1, 2 and 3 extinct by 28k |
+| plant cap per cell | seed 1 fine to 50k; seed 4 stunted (plant energy 4) by 30k (stopped early) |
+| plant cap per cell + plant upkeep | seed 1 extinct at 22k; seed 4 on the floor 10k–25k |
+
 ## If this is picked up again
 
-The lever is probably structural rather than a threshold tweak:
-
-- Make `PLANT_CAP_PER_CELL` actually per cell (today it is applied as a global cap),
-  so space opens up for growth instead of being held by stunted plants.
 - Tie `matingThreshold` to `maxEnergy` (for example, a fraction of it), so that an
   energy cap becomes possible and the energy sensor means something again.
-- Judge any change with `scripts/sweep.ts`/the Laboratory over at least 60k ticks
-  and 4 seeds. 20k-tick runs look fine under every variant tried here.
+- Judge any change over at least 60k ticks and 4 seeds. 20k-tick runs look fine under
+  most variants tried here.

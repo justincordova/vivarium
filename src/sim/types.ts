@@ -369,6 +369,7 @@ export interface Tunables {
   PLANT_GROWTH_MAX: number;
   LIGHT_THRESHOLD: number;
   FERTILITY_THRESHOLD: number;
+  FERTILITY_SPREAD: number;
   PLANT_CAP_PER_CELL: number;
   // healing
   HEAL_ENERGY_THRESHOLD: number;

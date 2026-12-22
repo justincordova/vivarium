@@ -55,6 +55,7 @@ const OVERRIDES: Readonly<Partial<Record<keyof Tunables, TunableBounds>>> = {
   HUE_MUT_RATE: FRACTION,
   // per-tick decay fractions
   LIGHT_DECAY: FRACTION,
+  FERTILITY_SPREAD: FRACTION,
   CORPSE_DECAY_FRACTION: FRACTION,
   HYDRATION_DECAY: FRACTION,
   // caps and counts

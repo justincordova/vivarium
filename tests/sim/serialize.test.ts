@@ -325,13 +325,15 @@ describe("serialize — stale tunables in an old blob", () => {
 
   // The offline cap is a performance bound each save snapshots at its default; an old
   // save must not keep a cap derived for a tick that has since got faster.
-  it("lifts a retired offline-catch-up default to today's, keeping a chosen value", () => {
+  it("moves a retired offline-catch-up default to today's, keeping a chosen value", () => {
     const w = createWorld(1, makeConfig({}));
     const blob = JSON.parse(JSON.stringify(serialize(w)));
-    blob.config.tunables.MAX_OFFLINE_TICKS = 550;
-    expect(deserialize(blob).config.tunables.MAX_OFFLINE_TICKS).toBe(
-      makeConfig({}).tunables.MAX_OFFLINE_TICKS,
-    );
+    for (const retired of [550, 3000]) {
+      blob.config.tunables.MAX_OFFLINE_TICKS = retired;
+      expect(deserialize(blob).config.tunables.MAX_OFFLINE_TICKS).toBe(
+        makeConfig({}).tunables.MAX_OFFLINE_TICKS,
+      );
+    }
     blob.config.tunables.MAX_OFFLINE_TICKS = 123;
     expect(deserialize(blob).config.tunables.MAX_OFFLINE_TICKS).toBe(123);
   });

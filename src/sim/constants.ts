@@ -127,9 +127,18 @@ export const MS_PER_TICK = 50;
  * `MAX_OFFLINE_TICKS × ms/tick = 3000 × 6.2 ms ≈ 18.6 s < 20 s`.
  *
  * Offline memory grows back from ~28 s to ~2.5 min of wall-clock. Saves made under an
- * older default are lifted to this one on load (`reconcileTunables`).
+ * older default are moved to this one on load (`reconcileTunables`).
+ *
+ * ── RE-DERIVED after soil diffusion (same world; slowest 1000-tick window to tick 7000) ──
+ *
+ * `FERTILITY_SPREAD` keeps more plants alive, so worlds fill up sooner and each tick
+ * costs more: seed 7 ~12.1 ms/tick at pop 118, 32.8k plants ← WORST CASE; seeds 5 / 6 /
+ * 8: ~8.7 / ~10.1 / ~9.4.
+ *
+ * `MAX_OFFLINE_TICKS × ms/tick = 1600 × 12.1 ms ≈ 19.4 s < 20 s` (~80 s of offline
+ * memory).
  */
-export const MAX_OFFLINE_TICKS = 3000;
+export const MAX_OFFLINE_TICKS = 1600;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Movement / kinematics  (SPEC.md §Actions — the mass/accel formula)
@@ -292,6 +301,12 @@ export const PLANT_GROWTH_MAX = 15;
 export const LIGHT_THRESHOLD = 1;
 /** Minimum fertility in a cell for a plant to photosynthesize. (tunable) */
 export const FERTILITY_THRESHOLD = 1;
+/**
+ * Fraction of each cell's fertility shared equally among its four neighbours per tick.
+ * Without it, energy from deaths stays locked in corpse hotspots and most plants stop
+ * growing (docs/findings/late-game-floor.md). (tunable)
+ */
+export const FERTILITY_SPREAD = 0.05;
 /** Soft plant carrying capacity: max plants per grid cell before seeding halts. (tunable) */
 export const PLANT_CAP_PER_CELL = 2;
 

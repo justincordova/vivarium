@@ -74,7 +74,8 @@ to compare against:
 | Phase 4 / 5C.1 | 64×64 · 200×200 | ~5.26–5.5 ms/tick | 3600 | ≈ 19.8 s |
 | Phase 6–7 | 128×128 · 1000×1000 | ~18.6 ms/tick | 1000 | ≈ 18.6 s |
 | Phase 7 (denser default) | 128×128 · 400×400 | ~34 ms/tick | 550 | ≈ 18.7 s |
-| **Current** (indexed food lookups, bounded spatial scans) | **128×128 · 400×400** | **~6.2 ms/tick** | **3000** | **≈ 18.6 s** |
+| Indexed food lookups, bounded spatial scans | 128×128 · 400×400 | ~6.2 ms/tick | 3000 | ≈ 18.6 s |
+| **Current** (soil diffusion, denser plants) | **128×128 · 400×400** | **~12.1 ms/tick** | **1600** | **≈ 19.4 s** |
 
 Saves written under a retired default cap (3600, 1000, 550) are lifted to the current
 default on load (`RETIRED_OFFLINE_CAPS` in `serialize.ts`); a deliberately chosen value is
@@ -102,10 +103,9 @@ so they aren't rediscovered as "new":
 - **Cross-engine determinism is verified on V8 only** (Node 22 and 26, macOS and
   Linux). The sim uses only IEEE-exact arithmetic (`src/sim/fmath.ts`), so SpiderMonkey
   and JavaScriptCore should agree too, but nothing runs the golden test there.
-- **Long-lived worlds sink to the Allee floor (~39 creatures)** after 50–100k ticks,
-  with plants stuck at the cap but stunted. Three small rebalances made it worse; see
-  `docs/findings/late-game-floor.md` for the measurements and the structural levers
-  (a per-cell plant cap, `matingThreshold` tied to `maxEnergy`).
+- **Long-lived worlds can still dip to the Allee floor (~40 creatures).** Soil diffusion
+  (`FERTILITY_SPREAD`) fixed the lasting collapse in most seeds tested, but not every
+  dip; see `docs/findings/late-game-floor.md` for the measurements and remaining levers.
 - **Direction senses are world-frame.** `WaterDirX/Y` and the kin direction are
   absolute unit vectors, but brains have no heading sense, so they can't turn toward
   them. A heading-relative angle (like the food/creature senses use) would make them
