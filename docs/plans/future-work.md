@@ -106,6 +106,8 @@ so they aren't rediscovered as "new":
 - **Long-lived worlds can still dip to the Allee floor (~40 creatures).** Soil diffusion
   (`FERTILITY_SPREAD`) and any-mate breeding below the floor fixed the lasting collapse
   in most runs tested, but not every one; see `docs/findings/late-game-floor.md` for the measurements and remaining levers.
+- **Creatures crowd the edges.** About a third live in the outer 10 units; a wall bounce
+  did not help (`docs/findings/edge-crowding.md`).
 - **Direction senses are world-frame.** `WaterDirX/Y` and the kin direction are
   absolute unit vectors, but brains have no heading sense, so they can't turn toward
   them. A heading-relative angle (like the food/creature senses use) would make them

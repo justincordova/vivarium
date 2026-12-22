@@ -225,6 +225,11 @@ swept, not law.
 *after* `vitest bench` reports the real headless tick rate. Guessing produces
 either a 14-minute loading bar or a world that barely advances.
 
+**Speed changes ticks per step, never the step length.** The worker steps every
+`MS_PER_TICK` and runs 1, 2, 4 or 8 ticks in each, against a deadline so compute time does
+not slow the clock (`src/worker/pacing.ts`). When a step costs more than its slot the world
+runs as fast as it can and does not burst to catch up, so 8× is a ceiling, not a promise.
+
 **Rule:** a tick is atomic and ordered as `sense → think → act → resolve` (see
 Tick Loop). Aging, metabolism, and field updates all advance exactly one `dt`.
 
