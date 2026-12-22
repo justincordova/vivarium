@@ -26,6 +26,7 @@ import {
   dayLight,
   frameTransferables,
   MAX_FEED_EVENTS,
+  MAX_HOME_EVENTS,
   populationByLineageRoot,
   TRAIT_BINS,
 } from "../../src/worker/frame";
@@ -399,7 +400,7 @@ describe("buildEventFeed", () => {
   it("keeps the most recent MAX_FEED_EVENTS and stays stable across rebuilds", () => {
     const world = seededWorld();
     for (let i = 0; i < MAX_FEED_EVENTS + 25; i++) {
-      world.eventLog.push({ tick: i, event: `nest:${i}:10:10` });
+      world.lineageEvents.push({ kind: "lineageBoom", tick: i, lineage: i, factor: 2 });
     }
     const feed = buildEventFeed(world);
     expect(feed.length).toBe(MAX_FEED_EVENTS);
@@ -503,6 +504,18 @@ describe("buildEventFeed — home coalescing", () => {
       { tick: 102, event: "nest:3:50:50" },
     );
     expect(buildEventFeed(world).map((e) => e.lineage)).toEqual([1, 2, 3]);
+  });
+
+  it("gives homes across many lineages only a fixed share, newest first", () => {
+    const world = createWorld(1, makeConfig({}));
+    world.eventLog.length = 0;
+    world.lineageEvents.length = 0;
+    for (let i = 0; i < 30; i++) {
+      world.eventLog.push({ tick: 100 + i, event: `nest:${i}:50:50` });
+    }
+    const feed = buildEventFeed(world);
+    expect(feed.length).toBe(MAX_HOME_EVENTS);
+    expect(feed[feed.length - 1]?.tick).toBe(129);
   });
 
   it("stops home spam from evicting rare lineage drama from the feed", () => {

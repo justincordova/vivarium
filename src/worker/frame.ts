@@ -399,6 +399,12 @@ export const MAX_FEED_EVENTS = 40;
  */
 const HOME_COALESCE_TICKS = 1_000;
 
+/**
+ * Most home events the feed carries (the newest win). Dozens of lineages each founding a
+ * home a day still fill the feed after coalescing, so homes get a fixed share of it.
+ */
+export const MAX_HOME_EVENTS = 8;
+
 /** Biome enum → the noun the narrator uses for a place. Index is the `Biome` value. */
 const BIOME_NOUN = ["shallows", "grassland", "forest", "flats", "highlands"] as const;
 
@@ -453,10 +459,12 @@ export function lineageWorldEvent(e: LineageEvent): WorldEvent {
  * founds homes in bursts, so without this the feed degenerates into a page of "the green
  * bloodline built a home in the northern grassland" — and, worse, those repeats evict the
  * genuinely rare drama (booms, extinctions, dominance shifts) from a fixed-size feed.
- * Keeping the first of each burst preserves the news and drops the echo.
+ * Keeping the first of each burst preserves the news and drops the echo. Across lineages,
+ * only the newest `MAX_HOME_EVENTS` homes are kept, for the same reason.
  */
 export function buildEventFeed(world: World): WorldEvent[] {
   const out: WorldEvent[] = [];
+  const homes: WorldEvent[] = [];
   /** Last reported home tick per lineage, for burst coalescing (see the doc comment). */
   const lastHomeTick = new Map<number, number>();
 
@@ -492,7 +500,7 @@ export function buildEventFeed(world: World): WorldEvent[] {
     const x = Number(parts[2]);
     const y = Number(parts[3]);
     const sited = Number.isFinite(x) && Number.isFinite(y);
-    out.push({
+    homes.push({
       key: `home:${e.tick}:${root}`,
       tick: e.tick,
       kind: "home",
@@ -502,6 +510,8 @@ export function buildEventFeed(world: World): WorldEvent[] {
       place: sited ? placeName(world, x, y) : "",
     });
   }
+
+  out.push(...homes.slice(-MAX_HOME_EVENTS));
 
   // Stable order: by tick, then by key so a same-tick pair never swaps between digests
   // (the feed is rebuilt from scratch each time; a wobbling order would flicker the UI).
