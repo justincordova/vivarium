@@ -213,4 +213,18 @@ describe("sim store worker wiring", () => {
     expect(s.getState().popHistory).toEqual([{ tick: 0, population: 2, species: 1 }]);
     expect(s.getState().topLineages).toEqual([9]);
   });
+
+  it("ends the tour and frees the camera when the visitor picks a creature", async () => {
+    const { store } = await boot();
+    const s = store.useSimStore;
+    s.getState().setTouring(true);
+    s.getState().tourTo(7);
+    expect(s.getState().followId).toBe(7);
+
+    s.getState().inspect(3);
+    expect(s.getState().touring).toBe(false);
+    expect(s.getState().followId).toBeNull();
+    s.getState().tourTo(8);
+    expect(s.getState().followId).toBeNull();
+  });
 });

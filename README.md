@@ -15,12 +15,13 @@ landing page says how long ago you left and how far the world had got.
 - **Watch.** Pan, zoom and pinch the world. Click a creature to open its card, which stays
   live until the creature dies and shows its living family; one tap highlights its whole
   bloodline. Follow it with the camera, or jump straight to the world's notables: its
-  eldest creature, biggest family and biggest bloodline.
+  eldest creature, biggest family and biggest bloodline. Or start the **tour** (`t`) and let
+  the camera visit them for you.
 - **Read the chronicle.** The event feed narrates booms, collapses, new homes and
   extinctions in plain language, and every bloodline has its own family name. Click an
   entry to find and follow a living member of that bloodline; the rest of the world dims
   so the whole line stands out. The HUD keeps the calendar: day, season and night.
-- **Intervene.** Spawn, delete, edit genes, move water (drought and
+- **Intervene.** Spawn, clone, delete, edit genes, move water (drought and
   flood), and change world
   settings such as mutation rate or plant growth. In **terrarium mode** those powers cost
   influence, which refills slowly.
@@ -34,7 +35,7 @@ landing page says how long ago you left and how far the world had got.
 Press `?` in the app for the legend and every keyboard shortcut: space to pause, `→` to
 step (`shift` for 100), `1`–`4` for speed, `+`/`-`/`0` to zoom and fit, `i` `s` `x` `[`
 `]` for the tools, `esc` to close or deselect, `g` for science mode, `l` for the
-laboratory, `h` to hide panels and `p` for a photo.
+laboratory, `h` to hide panels, `t` for the tour and `p` for a photo.
 
 ## Running it
 

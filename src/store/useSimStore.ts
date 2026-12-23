@@ -241,6 +241,8 @@ interface SimState {
   tool: Tool;
   /** Creature id the camera is locked to (follow-cam), or null. */
   followId: number | null;
+  /** Whether the hands-free tour is choosing who to follow (ui/Tour.tsx). */
+  touring: boolean;
   /** The lineage a "find" request last came back empty for (it has no one left), or null. */
   lineageGone: number | null;
   /**
@@ -333,6 +335,10 @@ interface SimState {
   paint(field: PaintField, cell: number, delta: number, brush?: number): void;
   setTool(tool: Tool): void;
   setFollow(id: number | null): void;
+  /** Start the tour with a clear view, or end it and release the camera. */
+  setTouring(on: boolean): void;
+  /** The tour's own follow. Picking a creature any other way ends the tour. */
+  tourTo(id: number): void;
   /** Find a living member of a founder lineage, then inspect and follow it. */
   locateLineage(lineage: number): void;
   /** Fade every creature outside bloodline `lineage`, without moving the camera. */
@@ -430,6 +436,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   sharedLink: null,
   tool: "inspect",
   followId: null,
+  touring: false,
   lineageGone: null,
   spotlight: null,
   catchup: null,
@@ -480,6 +487,7 @@ export const useSimStore = create<SimState>((set, get) => ({
     send({ t: "step", ticks });
   },
   inspect(id) {
+    if (get().touring) get().setTouring(false);
     dismissedId = null;
     send({ t: "inspect", id });
   },
@@ -562,11 +570,13 @@ export const useSimStore = create<SimState>((set, get) => ({
     send({ t: "editGenome", id, patch });
   },
   spawn(spec) {
+    if (get().touring) get().setTouring(false);
     // The worker watches (and opens a card for) the newborn; let that card through.
     dismissedId = null;
     send({ t: "spawn", spec });
   },
   clone(id) {
+    if (get().touring) get().setTouring(false);
     dismissedId = null;
     send({ t: "clone", id });
   },
@@ -582,7 +592,19 @@ export const useSimStore = create<SimState>((set, get) => ({
   setFollow(id) {
     set({ followId: id });
   },
+  setTouring(on) {
+    if (on) {
+      get().clearInspected();
+      set({ touring: true, spotlight: null });
+    } else {
+      set({ touring: false, followId: null });
+    }
+  },
+  tourTo(id) {
+    if (get().touring) set({ followId: id });
+  },
   locateLineage(lineage) {
+    if (get().touring) get().setTouring(false);
     dismissedId = null;
     set({ lineageGone: null, spotlight: lineage });
     send({ t: "locate", lineage });

@@ -26,6 +26,7 @@ import { SimCanvas } from "./SimCanvas";
 import { useShortcuts } from "./shortcuts";
 import { Timeline } from "./Timeline";
 import { Toolbar } from "./Toolbar";
+import { Tour } from "./Tour";
 
 // Recharts is most of the bundle and the charts only appear in science mode, so the
 // default (newcomer) view never pays to download it.
@@ -620,6 +621,7 @@ export function App(): React.ReactElement {
           <PersistErrorBadge />
           <WorldLabel />
           <OnboardingCaptions />
+          <Tour />
           {labOpen && !workerCrashed && (
             <Suspense fallback={null}>
               <Laboratory />

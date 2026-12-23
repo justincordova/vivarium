@@ -20,6 +20,7 @@ import {
   pan,
   resize,
   screenToWorld,
+  setZoom,
   zoomAt,
 } from "@render/camera";
 import { draw } from "@render/canvas";
@@ -34,6 +35,9 @@ import { registerView, ZOOM_STEP } from "./view";
 /** Pixels the pointer must move before a press counts as a drag (not a click). A little
  * generous so a quick tap with minor jitter still spawns/inspects on the first try. */
 const DRAG_THRESHOLD = 8;
+
+/** How much closer than "fit the world" the tour looks at a creature. */
+const CLOSE_UP = 4;
 
 /** How far the drawn organism reaches past its body radius (legs/glow) — matches the
  * renderer's own cull factor in `render/canvas.ts`, so clicks agree with what is drawn. */
@@ -312,7 +316,9 @@ export function SimCanvas(): React.ReactElement {
   };
 
   const breakFollow = (): void => {
-    if (useSimStore.getState().followId !== null) useSimStore.getState().setFollow(null);
+    const s = useSimStore.getState();
+    if (s.touring) s.setTouring(false);
+    if (s.followId !== null) s.setFollow(null);
   };
 
   const onPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>): void => {
@@ -437,10 +443,18 @@ export function SimCanvas(): React.ReactElement {
     );
   };
 
-  // Both handlers only touch refs, so registering the first render's copies is enough.
+  const closeUp = (): void => {
+    const cam = camRef.current;
+    const frame = latestFrame.current;
+    if (cam === null || frame === null) return;
+    const fit = fitCamera(frame.worldWidth, frame.worldHeight, cam.viewW, cam.viewH);
+    camRef.current = setZoom(cam, Math.max(cam.zoom, fit.zoom * CLOSE_UP));
+  };
+
+  // These handlers only touch refs, so registering the first render's copies is enough.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
-    registerView({ zoom: zoomByCenter, fit: fitToWorld });
+    registerView({ zoom: zoomByCenter, fit: fitToWorld, closeUp });
     return () => registerView(null);
   }, []);
 

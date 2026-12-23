@@ -70,6 +70,8 @@ export function ControlPanel(): React.ReactElement {
   const importWorld = useSimStore((s) => s.importWorld);
   const labOpen = useLabStore((s) => s.open);
   const setLabOpen = useLabStore((s) => s.setOpen);
+  const touring = useSimStore((s) => s.touring);
+  const setTouring = useSimStore((s) => s.setTouring);
   const [open, setOpen] = useState(true);
   const [copied, setCopied] = useState(false);
   // Re-init throws the live world away (and autosave then overwrites it), so it takes a
@@ -337,6 +339,16 @@ export function ControlPanel(): React.ReactElement {
         aria-pressed={labOpen}
       >
         laboratory
+      </button>
+      <button
+        type="button"
+        onClick={() => setTouring(!touring)}
+        disabled={workerCrashed}
+        className={`ctl mt-1.5 w-full px-2 py-1 text-[11px] disabled:opacity-40 ${touring ? "ctl-active" : ""}`}
+        title="sit back while the camera visits one notable creature after another (T)"
+        aria-pressed={touring}
+      >
+        tour
       </button>
 
       {open && (

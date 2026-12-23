@@ -10,6 +10,8 @@ export interface ViewControls {
   zoom: (factor: number) => void;
   /** Fit the whole world in view. */
   fit: () => void;
+  /** Zoom in far enough to watch one creature; never zooms out. */
+  closeUp: () => void;
 }
 
 /** One zoom step: the on-screen −/+ buttons and the `-`/`+` keys. */
@@ -28,4 +30,8 @@ export function zoomView(factor: number): void {
 
 export function fitView(): void {
   view?.fit();
+}
+
+export function closeUpView(): void {
+  view?.closeUp();
 }

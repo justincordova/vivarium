@@ -54,6 +54,11 @@ describe("resolveShortcut", () => {
     expect(resolveShortcut({ key: "H" })).toEqual({ kind: "panels" });
   });
 
+  it("maps t onto the tour", () => {
+    expect(resolveShortcut({ key: "t" })).toEqual({ kind: "tour" });
+    expect(resolveShortcut({ key: "T" })).toEqual({ kind: "tour" });
+  });
+
   it("maps p onto saving a photo", () => {
     expect(resolveShortcut({ key: "p" })).toEqual({ kind: "photo" });
     expect(resolveShortcut({ key: "P" })).toEqual({ kind: "photo" });

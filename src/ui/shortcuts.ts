@@ -23,6 +23,7 @@ export type ShortcutAction =
   | { kind: "lab" }
   | { kind: "panels" }
   | { kind: "photo" }
+  | { kind: "tour" }
   | { kind: "zoom"; factor: number }
   | { kind: "fit" };
 
@@ -59,6 +60,7 @@ export const SHORTCUT_HELP: ReadonlyArray<{ keys: string; does: string }> = [
   { keys: "l", does: "open / close the laboratory" },
   { keys: "h", does: "hide / show the side panels" },
   { keys: "+ − 0", does: "zoom in · zoom out · fit the world" },
+  { keys: "t", does: "start / stop the hands-free tour" },
   { keys: "p", does: "save a photo of the world (PNG)" },
   { keys: "?", does: "this legend" },
 ];
@@ -86,6 +88,9 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     case "p":
     case "P":
       return { kind: "photo" };
+    case "t":
+    case "T":
+      return { kind: "tour" };
     case "+":
     case "=":
       return { kind: "zoom", factor: ZOOM_STEP };
@@ -254,14 +259,15 @@ export function useShortcuts(
             labOpen: lab.open,
             helpOpen,
             tool: s.tool,
-            hasSelection: s.inspected !== null || s.followId !== null || s.spotlight !== null,
+            hasSelection:
+              s.touring || s.inspected !== null || s.followId !== null || s.spotlight !== null,
           });
           if (layer === "lab") lab.setOpen(false);
           else if (layer === "help") setHelp(() => false);
           else if (layer === "tool") s.setTool("inspect");
           else if (layer === "selection") {
             s.clearInspected();
-            s.setFollow(null);
+            s.setTouring(false); // also releases the camera
             s.clearSpotlight();
           }
           // Leave a text field focused: blurring commits what was typed, which is the
@@ -287,6 +293,9 @@ export function useShortcuts(
           break;
         case "photo":
           s.takePhoto();
+          break;
+        case "tour":
+          s.setTouring(!s.touring);
           break;
         case "zoom":
           zoomView(action.factor);
