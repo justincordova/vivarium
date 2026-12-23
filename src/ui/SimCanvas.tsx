@@ -182,7 +182,10 @@ export function SimCanvas(): React.ReactElement {
           }
           if (found >= 0) {
             followAge.current = { id: followId, age: c.age[found] as number };
-            cam = centerOn(cam, c.x[found] as number, c.y[found] as number);
+            const x = c.x[found] as number;
+            const y = c.y[found] as number;
+            // Keep the same camera while it isn't moving, so a paused follow draws nothing.
+            if (x !== cam.cx || y !== cam.cy) cam = centerOn(cam, x, y);
             camRef.current = cam;
             // This follow is live → re-arm the death note. Without this, re-following an
             // id whose death note already fired (e.g. an id that recurs after a world

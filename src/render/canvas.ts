@@ -319,25 +319,8 @@ function drawCreature(
   }
 }
 
-/**
- * Draw the whole frame. Order: background → terrain → bounds → plants → corpses →
- * nests → creatures → selection ring → event flashes → day/night overlay. Culls
- * anything off the viewport.
- *
- * `selectedId` (the inspected or followed creature) gets a ring so clicking something
- * actually points at it — without one, opening the inspector tells you about a creature
- * you then have to find again by eye in a crowd.
- *
- * `spotlight` (a lineage root id) dims every creature outside that bloodline, so its
- * members stand out as a group wherever they have spread.
- */
-export function draw(
-  frame: RenderFrame,
-  ctx: CanvasRenderingContext2D,
-  cam: Camera,
-  selectedId: number | null = null,
-  spotlight: number | null = null,
-): void {
+/** The parts that move only with a new worker frame or the camera: ground and plants. */
+function paintBackdrop(ctx: CanvasRenderingContext2D, frame: RenderFrame, cam: Camera): void {
   ctx.fillStyle = BACKGROUND;
   ctx.fillRect(0, 0, cam.viewW, cam.viewH);
   drawTerrain(ctx, frame, cam);
@@ -360,6 +343,63 @@ export function draw(
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+}
+
+/**
+ * The painted backdrop, at the canvas's own resolution. Motion blending redraws several
+ * times per worker frame, and tens of thousands of plant dots are most of the cost of a
+ * redraw, so between frames the backdrop is copied instead of painted again.
+ */
+const backdrop: {
+  canvas: OffscreenCanvas | HTMLCanvasElement | null;
+  plants: RenderFrame["plants"] | null;
+  cam: Camera | null;
+} = { canvas: null, plants: null, cam: null };
+
+function drawBackdrop(ctx: CanvasRenderingContext2D, frame: RenderFrame, cam: Camera): void {
+  const { width, height } = ctx.canvas;
+  const b = backdrop;
+  if (b.canvas === null || b.canvas.width !== width || b.canvas.height !== height) {
+    b.canvas = width > 0 && height > 0 ? makeLayerCanvas(width, height) : null;
+    b.plants = null;
+  }
+  const layer = b.canvas?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
+  if (b.canvas === null || layer === null || layer === undefined) {
+    paintBackdrop(ctx, frame, cam);
+    return;
+  }
+  if (b.plants !== frame.plants || b.cam !== cam) {
+    layer.setTransform(ctx.getTransform());
+    paintBackdrop(layer, frame, cam);
+    b.plants = frame.plants;
+    b.cam = cam;
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(b.canvas, 0, 0);
+  ctx.restore();
+}
+
+/**
+ * Draw the whole frame. Order: background → terrain → bounds → plants → corpses →
+ * nests → creatures → selection ring → event flashes → day/night overlay. Culls
+ * anything off the viewport.
+ *
+ * `selectedId` (the inspected or followed creature) gets a ring so clicking something
+ * actually points at it — without one, opening the inspector tells you about a creature
+ * you then have to find again by eye in a crowd.
+ *
+ * `spotlight` (a lineage root id) dims every creature outside that bloodline, so its
+ * members stand out as a group wherever they have spread.
+ */
+export function draw(
+  frame: RenderFrame,
+  ctx: CanvasRenderingContext2D,
+  cam: Camera,
+  selectedId: number | null = null,
+  spotlight: number | null = null,
+): void {
+  drawBackdrop(ctx, frame, cam);
 
   // Corpses — soft faded diamonds that read as "a fallen creature" rather than UI noise:
   // a translucent warm-gray fill so they clearly differ from both plants and the vivid
