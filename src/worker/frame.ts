@@ -48,9 +48,9 @@ function clamp01(v: number): number {
 
 /**
  * Day/night level in 0..1 from `tick % TICKS_PER_DAY`. The sim adds light only in
- * the first half of the day (tick.ts); this mirrors that as a smooth cosine so the
+ * the first half of the day (tick.ts); this mirrors that as a smooth sine so the
  * renderer's tint eases through dawn/dusk rather than snapping. Read-only, so the
- * cosine is fine here (never in `sim/`).
+ * native sine is fine here (never in `sim/`).
  */
 export function dayLight(tick: number, ticksPerDay: number): number {
   // `config.tunables` is caller-controlled: `parseHash` accepts any FINITE `t.KEY=value`
@@ -62,8 +62,8 @@ export function dayLight(tick: number, ticksPerDay: number): number {
   // daylight rather than emitting a value that cannot be rendered.
   if (!Number.isFinite(ticksPerDay) || ticksPerDay <= 0) return 1;
   const phase = ((tick % ticksPerDay) + ticksPerDay) % ticksPerDay;
-  // Peak (1) at phase 0 (noon-ish), trough (0) at half-day (midnight).
-  return 0.5 + 0.5 * Math.cos((phase / ticksPerDay) * 2 * Math.PI);
+  // Dawn at phase 0, noon (1) a quarter in, dusk at half, midnight (0) at three quarters.
+  return 0.5 + 0.5 * Math.sin((phase / ticksPerDay) * 2 * Math.PI);
 }
 
 /**
@@ -155,7 +155,6 @@ export function buildRenderFrame(world: World): RenderFrame {
     x: new Float32Array(pn),
     y: new Float32Array(pn),
     energyFrac: new Float32Array(pn),
-    hue: new Float32Array(pn),
   };
   for (let i = 0; i < pn; i++) {
     const p = ps[i];
@@ -164,7 +163,6 @@ export function buildRenderFrame(world: World): RenderFrame {
     plants.y[i] = p.y;
     const maxE = Math.max(1, expressTrait(p.genome.maxSize));
     plants.energyFrac[i] = clamp01(p.energy / maxE);
-    plants.hue[i] = expressTrait(p.genome.hue);
   }
 
   const xs = world.corpses;
@@ -315,7 +313,6 @@ export function frameTransferables(frame: RenderFrame): ArrayBuffer[] {
     p.x.buffer,
     p.y.buffer,
     p.energyFrac.buffer,
-    p.hue.buffer,
     x.x.buffer,
     x.y.buffer,
     x.energyFrac.buffer,

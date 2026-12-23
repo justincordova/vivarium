@@ -18,10 +18,11 @@ import * as C from "@sim/constants";
 import { cellCompartment, fieldCompartment, transfer, transferUpTo } from "@sim/energy";
 import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import { registerLineage } from "@sim/history";
+import { maxHealth } from "@sim/tick";
 import { clampTunable } from "@sim/tunables";
 import type { Allele, Corpse, Creature, Genome, Tunables, World } from "@sim/types";
 import { seedBrainWiring } from "@sim/world";
-import type { Family, GenomePatch, PaintField, SpawnSpec } from "./protocol";
+import type { DeathCause, Family, GenomePatch, PaintField, SpawnSpec } from "./protocol";
 
 /** Grid cell index for a world position (mirrors sim's cellIndexOf/cellIndex). */
 export function cellIndexOf(world: World, x: number, y: number): number {
@@ -68,20 +69,44 @@ function clamp(v: number, lo: number, hi: number): number {
 // spawn
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** The living creature nearest `(x, y)` — lowest id on a tie — or null in an empty world. */
+function nearestCreature(world: World, x: number, y: number): Creature | null {
+  let best: Creature | null = null;
+  let bestD = Number.POSITIVE_INFINITY;
+  for (const c of world.creatures) {
+    const d = (c.x - x) ** 2 + (c.y - y) ** 2;
+    if (d < bestD || (d === bestD && best !== null && c.id < best.id)) {
+      best = c;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 /**
- * Build a diploid genome from an expressed-trait spec: both alleles set to the given
- * (clamped) expressed value, hue split evenly, and a brain that starts all-disabled.
- * `applySpawn` then overlays the minimal forage/mate seed wiring so a patchbay-brained
- * spawn can actually act (under `brainKind:'rule'` the brain is ignored). No RNG — spawns
- * are deterministic given the spec.
+ * Build a diploid genome from an expressed-trait spec: both alleles of each given trait
+ * set to its (clamped) value. Everything the spec leaves out — other traits, the whole
+ * brain — is copied from the nearest `native`, so a spawn can breed with the creatures
+ * around it: a blank brain sits far past the mating distance from any evolved one. In an
+ * empty world it falls back to mid-range traits and the founders' minimal seed wiring.
+ * No RNG — spawns are deterministic given the spec and the world.
  */
-function genomeFromSpec(spec: SpawnSpec, arrows: number): Genome {
-  const weightsA = new Float32Array(arrows);
-  const weightsB = new Float32Array(arrows);
-  const enabledA = new Uint8Array(arrows);
-  const enabledB = new Uint8Array(arrows);
-  const g = { weightsA, weightsB, enabledA, enabledB } as Genome;
+function genomeFromSpec(spec: SpawnSpec, native: Creature | null, hidden: number): Genome {
+  let g: Genome;
+  if (native !== null) {
+    g = structuredClone(native.genome);
+  } else {
+    const arrows = arrowCount(hidden);
+    g = {
+      weightsA: new Float32Array(arrows),
+      weightsB: new Float32Array(arrows),
+      enabledA: new Uint8Array(arrows),
+      enabledB: new Uint8Array(arrows),
+    } as Genome;
+    seedBrainWiring(g, hidden);
+  }
   for (const gene of TRAIT_GENES) {
+    if (native !== null && !Object.hasOwn(spec.traits, gene)) continue;
     const [lo, hi] = TRAIT_RANGE[gene];
     // A non-finite trait falls back to mid-range: `clamp(NaN, …)` is NaN, and a NaN
     // allele turns every derived stat (and the ledger arithmetic that reads them) NaN.
@@ -118,13 +143,38 @@ export function applySpawn(world: World, spec: SpawnSpec): number {
   }
   const x = clamp(spec.x, 0, world.config.worldWidth);
   const y = clamp(spec.y, 0, world.config.worldHeight);
-  const genome = genomeFromSpec(spec, arrowCount(world.config.hidden));
-  // Overlay the minimal forage/mate seed circuit so a patchbay-brained spawn can act
-  // instead of sitting inert (an all-disabled brain is brain-dead). Deterministic.
-  seedBrainWiring(genome, world.config.hidden);
+  const genome = genomeFromSpec(spec, nearestCreature(world, x, y), world.config.hidden);
+  return place(world, { x, y, genome, energy: spec.energy, hydration: spec.hydration }, null);
+}
+
+/** Endowment of a clone: enough to live on and breed from, as for a spawn. */
+const CLONE_ENERGY = 900;
+const CLONE_HYDRATION = 400;
+
+/**
+ * Place an exact genetic copy of creature `id` beside it, as its child (so it joins the
+ * bloodline). It starts life fresh: age 0, full health, no memory. Returns the new id,
+ * or -1 if the original is no longer alive.
+ */
+export function applyClone(world: World, id: number): number {
+  const source = world.creatures.find((c) => c.id === id);
+  if (source === undefined) return -1;
+  const { x, y } = source;
+  const genome = structuredClone(source.genome);
+  return place(world, { x, y, genome, energy: CLONE_ENERGY, hydration: CLONE_HYDRATION }, id);
+}
+
+/** Add a newborn to the world, its endowment transferred in from the reservoir and the
+ * local water cell. `parentId` null founds a new bloodline. */
+function place(
+  world: World,
+  at: { x: number; y: number; genome: Genome; energy: number; hydration: number },
+  parentId: number | null,
+): number {
+  const { x, y, genome } = at;
   const creature: Creature = {
     id: world.nextId++,
-    parentId: null,
+    parentId,
     x,
     y,
     heading: 0,
@@ -132,33 +182,41 @@ export function applySpawn(world: World, spec: SpawnSpec): number {
     vy: 0,
     energy: 0,
     hydration: 0,
-    health: world.config.tunables.MAX_HEALTH_BASE,
+    health: 0,
     age: 0,
     genome,
     hidden: new Float32Array(world.config.hidden),
     ruleState: { mode: "wander", targetId: -1, targetKind: "none", committedTicks: 0 },
     actionWindow: new Float32Array(C.ACTIONS),
   };
+  creature.health = maxHealth(creature, world.config.tunables);
   const reservoir = fieldCompartment(world, "solarReservoir");
-  transferUpTo(
-    reservoir,
-    fieldCompartment(creature, "energy"),
-    Math.max(0, Math.round(spec.energy)),
-  );
+  transferUpTo(reservoir, fieldCompartment(creature, "energy"), Math.max(0, Math.round(at.energy)));
   const cell = cellCompartment(world.fields.water, cellIndexOf(world, x, y));
   transferUpTo(
     cell,
     fieldCompartment(creature, "hydration"),
-    Math.max(0, Math.round(spec.hydration)),
+    Math.max(0, Math.round(at.hydration)),
   );
 
   world.creatures.push(creature);
   world.creatureIds.push(creature.id);
-  // Register the spawn as its own lineage root, so its descendants inherit its lineage
+  // Register it even when it founds its own line, so its descendants inherit that lineage
   // (a founder-style dynasty) instead of each fragmenting into its own root in the
   // speciation view (`registerLineage(child, parentId=spawnId)` resolves via this map).
-  registerLineage(world, creature.id, null);
+  registerLineage(world, creature.id, parentId);
   return creature.id;
+}
+
+/**
+ * Why a creature that has left the world died. `c` is the removed object: the sim leaves
+ * its age and health at their final values but drains energy and hydration into the
+ * corpse and the water, so those come from `last`, the reserves it was last seen with.
+ */
+export function deathCause(c: Creature, last: { energy: number; hydration: number }): DeathCause {
+  if (c.health <= 0) return "killed";
+  if (c.age >= (c.genome.maxLifespan[0] + c.genome.maxLifespan[1]) / 2) return "old age";
+  return last.hydration < last.energy ? "thirst" : "hunger";
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

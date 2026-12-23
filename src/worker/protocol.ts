@@ -70,14 +70,13 @@ export interface CreatureFrame {
   lineage: Int32Array;
 }
 
-/** Plants as a lean struct-of-arrays: position + energy fraction + hue. */
+/** Plants as a lean struct-of-arrays: position + energy fraction. */
 export interface PlantFrame {
   count: number;
   x: Float32Array;
   y: Float32Array;
   /** current energy / maxSize energy, clamped 0..1 — plant vigor. */
   energyFrac: Float32Array;
-  hue: Float32Array;
 }
 
 /** Corpses as a lean struct-of-arrays: position + energy fraction. */
@@ -294,6 +293,9 @@ export type PaintField = "fertility" | "light" | "water" | "temperature" | "scen
  * builds a diploid `Genome` from these (both alleles = the given value) with a
  * default/jittered brain, so the UI never has to ship full diploid arrays.
  */
+/** Why a watched creature left the world. `removed` = by the visitor's own delete. */
+export type DeathCause = "killed" | "old age" | "thirst" | "hunger" | "removed";
+
 export interface SpawnSpec {
   x: number;
   y: number;
@@ -350,6 +352,8 @@ export type Command =
   // ── Phase 3 god-powers + stepping (all applied at the tick boundary) ──────────
   | { t: "step"; ticks: number }
   | { t: "spawn"; spec: SpawnSpec }
+  /** Place a genetic copy of a living creature beside it. */
+  | { t: "clone"; id: number }
   | { t: "delete"; id: number }
   | { t: "editGenome"; id: number; patch: GenomePatch }
   | { t: "paint"; field: PaintField; cell: number; delta: number; brush?: number }
@@ -368,7 +372,7 @@ export type Event =
   // The watched creature, refreshed while it lives, with its size-dependent capacities.
   | { t: "creature"; data: Creature; caps: VitalCaps; family: Family }
   /** The watched creature is no longer in the world (it died or was removed). */
-  | { t: "creatureGone"; id: number; tick: number }
+  | { t: "creatureGone"; id: number; tick: number; cause: DeathCause | null }
   | { t: "snapshot"; world: SaveBlob } // reply to `snapshot`
   // ── Phase 5A: persistence lifecycle ──────────────────────────────────────────
   // `catchupProgress` drives the boot overlay (`total: 0` ⇒ no catch-up, skip it);

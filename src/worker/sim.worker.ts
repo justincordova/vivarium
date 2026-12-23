@@ -15,15 +15,17 @@ import { recordHistory } from "@sim/history";
 import { deserialize, type SaveBlob, serialize } from "@sim/serialize";
 import { maxEnergy, maxHealth, maxHydration, tick } from "@sim/tick";
 import { sanitizeTunables } from "@sim/tunables";
-import type { Config, LineageEvent, World } from "@sim/types";
+import type { Config, Creature, LineageEvent, World } from "@sim/types";
 import { createWorld } from "@sim/world";
 import { runCatchup, ticksOwed } from "./catchup";
 import {
+  applyClone,
   applyDelete,
   applyEditGenome,
   applyPaint,
   applySetParam,
   applySpawn,
+  deathCause,
   eldestOfLineage,
   familyOf,
 } from "./commands";
@@ -36,7 +38,7 @@ import {
 } from "./frame";
 import { nextStep } from "./pacing";
 import { Autosaver, idbStore, loadNewest, type Meta } from "./persistence";
-import type { Command, Event } from "./protocol";
+import type { Command, DeathCause, Event } from "./protocol";
 
 /** How often (in ticks) to emit a `stats` message; frames emit every render step. */
 const STATS_INTERVAL = 100;
@@ -48,6 +50,8 @@ const MAX_TICKS_PER_FRAME = 64;
 const WATCH_INTERVAL = 10;
 /** Real-time autosave cadence, ms (wall-clock, independent of MS_PER_TICK/speed). */
 const AUTOSAVE_INTERVAL_MS = 30_000;
+/** How long after the last god-power or setting change the world is saved, ms. */
+const EDIT_SAVE_DELAY_MS = 2_000;
 
 let world: World | null = null;
 let running = false;
@@ -62,6 +66,8 @@ let stepDueAt = 0;
 let autosaver: Autosaver | null = null;
 /** The wall-clock autosave timer handle. */
 let autosaveHandle: ReturnType<typeof setInterval> | null = null;
+/** A pending save after an edit; restarted by each further edit. */
+let editSaveHandle: ReturnType<typeof setTimeout> | null = null;
 /** Whether the last autosave failed — so the first one to succeed again can say so. */
 let autosaveFailing = false;
 /** Whether offline catch-up replays owed ticks on boot (a user preference). */
@@ -75,6 +81,8 @@ let catchupEnabled = true;
 let bootGen = 0;
 /** The creature the inspector is showing, kept fresh by `postWatched`; null when none. */
 let watchedId: number | null = null;
+/** The watched creature itself and its last living reserves, to tell what it died of. */
+let watched: { c: Creature; energy: number; hydration: number } | null = null;
 /**
  * Counts world swaps that actually happened. The store keys "is this still the same
  * world?" (the Laboratory's fork) on it, so a refused import doesn't count as a swap.
@@ -102,11 +110,12 @@ function emitStats(): void {
  * and stop watching. Without this the card froze at the click and kept describing a
  * creature that had long since moved on or died.
  */
-function postWatched(): void {
+function postWatched(removed = false): void {
   if (world === null || watchedId === null) return;
   const id = watchedId;
   const c = world.creatures.find((cr) => cr.id === id);
   if (c !== undefined) {
+    noteWatched();
     const t = world.config.tunables;
     post({
       t: "creature",
@@ -116,7 +125,24 @@ function postWatched(): void {
     });
   } else {
     watchedId = null;
-    post({ t: "creatureGone", id, tick: world.tick });
+    let cause: DeathCause | null = null;
+    if (removed) cause = "removed";
+    else if (watched?.c.id === id) cause = deathCause(watched.c, watched);
+    watched = null;
+    post({ t: "creatureGone", id, tick: world.tick, cause });
+  }
+}
+
+/** Remember the watched creature's reserves while it lives; death empties them. */
+function noteWatched(): void {
+  if (world === null || watchedId === null) return;
+  if (watched?.c.id !== watchedId) {
+    const c = world.creatures.find((cr) => cr.id === watchedId);
+    if (c === undefined) return;
+    watched = { c, energy: c.energy, hydration: c.hydration };
+  } else if (watched.c.energy > 0 || watched.c.hydration > 0) {
+    watched.energy = watched.c.energy;
+    watched.hydration = watched.c.hydration;
   }
 }
 
@@ -150,6 +176,7 @@ function announceWorld(): void {
 function markEdited(w: World): void {
   if (w.origin !== null) w.origin.edited = true;
   emitWorld();
+  saveAfterEdit();
 }
 
 /**
@@ -170,6 +197,7 @@ function step(): void {
   emitFrame();
   if (world.tick % STATS_INTERVAL < ticksPerFrame) emitStats();
   if (world.tick % WATCH_INTERVAL < ticksPerFrame) postWatched();
+  else noteWatched();
 
   const next = nextStep(stepDueAt, performance.now(), world.config.tunables.MS_PER_TICK);
   stepDueAt = next.dueAt;
@@ -230,6 +258,7 @@ function stop(): void {
 function init(seed: number, config: Config): void {
   bootGen++; // supersede any in-flight async boot
   watchedId = null;
+  watched = null;
   stop();
   stopAutosave();
   autosaver = newAutosaver(null);
@@ -243,6 +272,7 @@ function init(seed: number, config: Config): void {
   emitFrame();
   emitStats();
   startAutosave();
+  void saveNow();
 }
 
 /**
@@ -286,6 +316,7 @@ function loadSave(blob: SaveBlob): void {
   }
   bootGen++; // supersede any in-flight async boot
   watchedId = null;
+  watched = null;
   stop();
   stopAutosave();
   world = next;
@@ -301,6 +332,7 @@ function loadSave(blob: SaveBlob): void {
   emitFrame();
   emitStats();
   startAutosave();
+  void saveNow();
 }
 
 /**
@@ -317,6 +349,7 @@ async function boot(
 ): Promise<void> {
   const gen = ++bootGen;
   watchedId = null;
+  watched = null;
   stop();
   stopAutosave();
   // "fresh"/"cold-open" explicitly bypass the saved world (the landing screen chose a
@@ -450,6 +483,9 @@ async function boot(
   post({ t: "ready" });
 
   startAutosave();
+  // Keep the world just chosen (and any replayed ticks) now: closing the tab before the
+  // first interval would otherwise bring the previous one back.
+  void saveNow();
 }
 
 /**
@@ -496,7 +532,20 @@ function startAutosave(): void {
   }, AUTOSAVE_INTERVAL_MS);
 }
 
+/** Save shortly after an edit settles, so closing the tab right after one keeps it. */
+function saveAfterEdit(): void {
+  if (editSaveHandle !== null) clearTimeout(editSaveHandle);
+  editSaveHandle = setTimeout(() => {
+    editSaveHandle = null;
+    void saveNow();
+  }, EDIT_SAVE_DELAY_MS);
+}
+
 function stopAutosave(): void {
+  if (editSaveHandle !== null) {
+    clearTimeout(editSaveHandle);
+    editSaveHandle = null;
+  }
   if (autosaveHandle !== null) {
     clearInterval(autosaveHandle);
     autosaveHandle = null;
@@ -618,7 +667,13 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       start();
       break;
     case "pause":
+      if (!running) break;
       stop();
+      // The running loop sends these on a cadence; without a final one the HUD and the
+      // card stay up to a hundred ticks behind the frozen world.
+      emitStats();
+      postWatched();
+      void saveNow();
       break;
     case "speed": {
       // Guard against a non-finite value: `Math.max(1, Math.floor(NaN))` is NaN (a
@@ -671,6 +726,17 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       repaintIfPaused();
       break;
     }
+    case "clone": {
+      if (world === null || !canAfford(world, C.INFLUENCE_COST_SPAWN)) break;
+      const id = applyClone(world, cmd.id);
+      if (id < 0) break; // the original died before the command arrived
+      spend(world, C.INFLUENCE_COST_SPAWN);
+      markEdited(world);
+      watchedId = id;
+      postWatched();
+      repaintIfPaused();
+      break;
+    }
     case "delete":
       if (world === null || !canAfford(world, C.INFLUENCE_COST_DELETE)) break;
       // Charge only if a creature was actually removed: the click is hit-tested against a
@@ -678,7 +744,7 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       if (applyDelete(world, cmd.id)) {
         spend(world, C.INFLUENCE_COST_DELETE);
         markEdited(world);
-        if (cmd.id === watchedId) postWatched();
+        if (cmd.id === watchedId) postWatched(true);
         repaintIfPaused();
       }
       break;
@@ -712,6 +778,7 @@ self.onmessage = (ev: MessageEvent<Command>): void => {
       // carries `seq` so the store knows which of its slider values are confirmed.
       if (!terrarium && world !== null && applySetParam(world, cmd.key, cmd.value)) {
         if (world.origin !== null) world.origin.edited = true;
+        saveAfterEdit();
         repaintIfPaused();
       }
       emitWorld(cmd.seq);

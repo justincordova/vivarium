@@ -117,9 +117,9 @@ function Hud(): React.ReactElement {
           help="How many creatures are alive right now. Watch it rise and crash as predators and prey cycle."
         />
         <Stat
-          label="species"
+          label="groups"
           value={fmt(stats?.speciesCount ?? 0)}
-          help="Distinct breeding groups. Two groups count as separate species once they've drifted too far apart to interbreed."
+          help="Separate breeding groups: creatures near enough to meet and alike enough to mate. Groups split when they drift apart, in genes or just in distance."
         />
         <Stat
           label="extinctions"
@@ -132,7 +132,7 @@ function Hud(): React.ReactElement {
           <Stat
             label="score"
             value={fmt(Math.round(stats?.score ?? 0))}
-            help="How interesting your world is: swinging populations, genetic variety and many coexisting species all raise it; a flat, stagnant or collapsed world lowers it. Same measure the balance sweep ranks worlds by."
+            help="How interesting your world is: swinging populations, genetic variety and many coexisting breeding groups all raise it; a flat, stagnant or collapsed world lowers it. Same measure the balance sweep ranks worlds by."
           />
         )}
         {/* Research readouts. `traitVariance` to four decimals and a novelty score are
@@ -375,6 +375,9 @@ function markVisited(): void {
   }
 }
 
+/** Below this age a world is still its founders, not something that has evolved. */
+const SETTLED_TICK = 5_000;
+
 function OnboardingCaptions(): React.ReactElement | null {
   // Capture "is this a first visit?" ONCE, synchronously, in the state initializer. React
   // runs the initializer exactly once (it is NOT re-run by StrictMode's double-invoke),
@@ -385,6 +388,7 @@ function OnboardingCaptions(): React.ReactElement | null {
   const [isFirst] = useState(isFirstVisit);
   const [phase, setPhase] = useState<0 | 1 | 2>(0);
   const report = useSimStore((s) => s.report);
+  const tick = useSimStore((s) => s.stats?.tick ?? 0);
   // Dismiss the moment the visitor engages (inspects a creature) — the caption's whole job
   // is to prompt that first click, so once it happens the words have done their job and
   // should get out of the way. This also makes the fade robust to background-tab timer
@@ -409,6 +413,7 @@ function OnboardingCaptions(): React.ReactElement | null {
   }, [inspected]);
   // The report modal owns the screen; don't overlap captions with it.
   if (phase === 0 || report !== null) return null;
+  const young = tick < SETTLED_TICK;
   return (
     // Sit the captions low-center (above the timeline), NOT at top-16 where they
     // collided with the Toolbar + its tool hint. A soft panel plate lifts the words off
@@ -420,7 +425,9 @@ function OnboardingCaptions(): React.ReactElement | null {
     >
       <div className="panel px-5 py-3">
         <div className="display text-sm tracking-wide text-[var(--fg)]">
-          This world has been evolving for thousands of generations.
+          {young
+            ? "A newborn world. Everything it becomes will evolve in front of you."
+            : `This world has been evolving on its own for ${fmt(tick)} ticks.`}
         </div>
         <div className="mt-1 text-[11px] uppercase tracking-widest text-[var(--fg-mute)]">
           nobody scripted what these creatures do · click one to read its genome

@@ -13,13 +13,19 @@
  * Themed (soft-organic) chrome, monospace numbers (SPEC.md §Visual Design).
  */
 
-import { INFLUENCE_COST_DELETE } from "@sim/constants";
+import { INFLUENCE_COST_DELETE, INFLUENCE_COST_SPAWN } from "@sim/constants";
 import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import type { Creature } from "@sim/types";
 import { useSimStore } from "@store/useSimStore";
 import { lineageHue } from "@worker/lineageHue";
 import { useState } from "react";
-import { describeBehavior, describeCondition, describeKind, familyLine } from "./narrate";
+import {
+  describeBehavior,
+  describeCondition,
+  describeDeath,
+  describeKind,
+  familyLine,
+} from "./narrate";
 
 function num(n: number, digits = 2): string {
   if (!Number.isFinite(n)) return "—";
@@ -40,17 +46,17 @@ const GENE_LABELS: Record<string, string> = {
   metabolism: "metabolism",
   aggression: "aggression",
   diet: "diet (plant↔meat)",
-  circadian: "day/night rhythm",
-  nightVision: "night vision",
   armor: "armor",
   toxicity: "toxicity",
   offspringInvestment: "offspring investment",
   matingThreshold: "mating threshold",
   maxLifespan: "lifespan",
   digestionEfficiency: "digestion",
-  sociality: "sociality",
   hue: "color",
 };
+/** Genes that are inherited and mutate but that nothing in the simulation reads yet. */
+const INERT_GENES: ReadonlySet<TraitGene> = new Set(["circadian", "nightVision", "sociality"]);
+const SHOWN_GENES = (TRAIT_GENES as readonly TraitGene[]).filter((g) => !INERT_GENES.has(g));
 function geneLabel(gene: string): string {
   return GENE_LABELS[gene] ?? gene;
 }
@@ -154,6 +160,8 @@ export function Inspector(): React.ReactElement | null {
   const followId = useSimStore((s) => s.followId);
   const setFollow = useSimStore((s) => s.setFollow);
   const remove = useSimStore((s) => s.remove);
+  const clone = useSimStore((s) => s.clone);
+  const cause = useSimStore((s) => s.deathCause);
   const scienceMode = useSimStore((s) => s.scienceMode);
   const [showAlleles, setShowAlleles] = useState(false);
   // null = the reader has not chosen, so follow the mode (science mode opens it).
@@ -186,7 +194,7 @@ export function Inspector(): React.ReactElement | null {
           instead of the readout silently freezing on a dead animal. */}
       {gone && (
         <p className="mb-2 rounded bg-[rgb(var(--panel-border)/0.1)] px-2 py-1.5 text-[11px] leading-snug text-[var(--fg-dim)]">
-          Gone from the world at tick {num(goneAt, 0)}, aged about {num(inspected.age, 0)} ticks.
+          {describeDeath(cause)} at tick {num(goneAt, 0)}, aged about {num(inspected.age, 0)} ticks.
           This is how it was last seen.
         </p>
       )}
@@ -258,6 +266,15 @@ export function Inspector(): React.ReactElement | null {
         </button>
         <button
           type="button"
+          onClick={() => clone(inspected.id)}
+          disabled={terrarium && influence < INFLUENCE_COST_SPAWN}
+          title={`place a genetic copy beside it${terrarium ? ` · costs ${INFLUENCE_COST_SPAWN} influence` : ""}`}
+          className="flex-1 rounded disabled:opacity-40 bg-[rgb(var(--panel-border)/0.12)] px-2 py-1 text-[11px] text-[var(--fg-dim)] transition-colors hover:bg-[rgb(var(--panel-border)/0.2)]"
+        >
+          {terrarium ? `clone · ${INFLUENCE_COST_SPAWN}` : "clone"}
+        </button>
+        <button
+          type="button"
           // No optimistic close: the worker may refuse (Terrarium budget, or the creature
           // already died), and a real removal arrives as the card's epilogue.
           onClick={() => remove(inspected.id)}
@@ -302,7 +319,7 @@ export function Inspector(): React.ReactElement | null {
                 Genes can't be edited in terrarium mode.
               </p>
             )}
-            {(TRAIT_GENES as readonly TraitGene[]).map((g) => (
+            {SHOWN_GENES.map((g) => (
               <GeneRow
                 key={g}
                 creature={inspected}

@@ -188,9 +188,18 @@ describe("describeBehavior", () => {
     const c = aCreature();
     c.actionWindow.fill(0);
     c.actionWindow[4] = 12; // Attack
-    expect(describeBehavior(c)).toBe("Spends its time hunting.");
+    expect(describeBehavior(c)).toBe("Mostly tries to fight.");
     c.actionWindow[7] = 20; // Nest outweighs it
-    expect(describeBehavior(c)).toBe("Spends its time tending its home.");
+    expect(describeBehavior(c)).toBe("Mostly tries to tend its home.");
+  });
+
+  it("names every urge that ties for strongest", () => {
+    const c = aCreature();
+    c.actionWindow.fill(0);
+    c.actionWindow[2] = 10;
+    c.actionWindow[4] = 10;
+    c.actionWindow[5] = 9.9;
+    expect(describeBehavior(c)).toBe("Mostly tries to feed, fight and mate.");
   });
 
   it("ignores turn/accelerate, which fire constantly for everyone", () => {
@@ -199,7 +208,7 @@ describe("describeBehavior", () => {
     c.actionWindow[0] = 500; // Turn
     c.actionWindow[1] = 500; // Accelerate
     c.actionWindow[2] = 3; // Eat
-    expect(describeBehavior(c)).toBe("Spends its time feeding.");
+    expect(describeBehavior(c)).toBe("Mostly tries to feed.");
   });
 
   it("claims no habit when the histogram is still noise", () => {

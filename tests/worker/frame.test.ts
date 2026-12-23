@@ -15,6 +15,7 @@ import { tick } from "@sim/tick";
 import { Biome, type Creature } from "@sim/types";
 import { createWorld } from "@sim/world";
 import { describe, expect, it } from "vitest";
+import { calendarAt } from "../../src/ui/calendar";
 import { applyPaint } from "../../src/worker/commands";
 import {
   buildEventFeed,
@@ -195,11 +196,16 @@ describe("frame↔palette contract", () => {
 });
 
 describe("dayLight", () => {
-  it("peaks at day start and troughs at half-day", () => {
+  it("peaks at noon and troughs at midnight", () => {
     const D = 1000;
-    expect(dayLight(0, D)).toBeCloseTo(1, 5);
-    expect(dayLight(D / 2, D)).toBeCloseTo(0, 5);
-    expect(dayLight(D, D)).toBeCloseTo(1, 5); // wraps
+    expect(dayLight(D / 4, D)).toBeCloseTo(1, 5);
+    expect(dayLight((3 * D) / 4, D)).toBeCloseTo(0, 5);
+    expect(dayLight(D + D / 4, D)).toBeCloseTo(1, 5); // wraps
+  });
+  it("is dark exactly when the calendar says night", () => {
+    for (let tk = 13; tk < 3000; tk += 50) {
+      expect(dayLight(tk, 1000) < 0.5).toBe(calendarAt(tk, 1000, 30)?.night);
+    }
   });
   it("stays within 0..1 across a full day", () => {
     for (let tk = 0; tk < 1000; tk += 37) {

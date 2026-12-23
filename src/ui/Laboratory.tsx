@@ -123,7 +123,7 @@ const ROWS: Row[] = [
     better: "higher",
   },
   {
-    label: "species at the end",
+    label: "breeding groups at the end",
     title: "genetically distinct clusters alive at the horizon",
     value: (v) => v.health.speciesCount,
     show: fmt,
@@ -391,7 +391,7 @@ export function Laboratory(): React.ReactElement {
             variant={lab.variant}
           />
           <CompareChart
-            label="species"
+            label="breeding groups"
             field="species"
             control={lab.control}
             variant={lab.variant}

@@ -43,7 +43,8 @@ const OVERRIDES: Readonly<Partial<Record<keyof Tunables, TunableBounds>>> = {
   // tick/time — divisors and loop counts
   TICKS_PER_DAY: POSITIVE_INT,
   DAYS_PER_SEASON: POSITIVE_INT,
-  MS_PER_TICK: POSITIVE_INT,
+  // Capped at a minute: a delay past 2^31 ms overflows `setTimeout` and fires at once.
+  MS_PER_TICK: { min: 1, max: 60_000, integer: true },
   MAX_OFFLINE_TICKS: COUNT,
   // probabilities
   NEWBORN_ENABLE_FRAC: FRACTION,

@@ -99,12 +99,34 @@ describe("sim store worker wiring", () => {
     emit(worker, { t: "creature", data: { id: 4 }, caps: null, family: null });
     s.getState().setFollow(4);
 
-    emit(worker, { t: "creatureGone", id: 9, tick: 50 });
+    emit(worker, { t: "creatureGone", id: 9, tick: 50, cause: null });
     expect(s.getState().inspectedGoneAt).toBeNull();
 
-    emit(worker, { t: "creatureGone", id: 4, tick: 60 });
+    emit(worker, { t: "creatureGone", id: 4, tick: 60, cause: "hunger" });
     expect(s.getState().inspectedGoneAt).toBe(60);
+    expect(s.getState().deathCause).toBe("hunger");
     expect(s.getState().followId).toBeNull();
+  });
+
+  it("queues one step at a time, however fast the key repeats", async () => {
+    const { store, worker } = await boot();
+    const s = store.useSimStore;
+    const steps = () => worker.sent.filter((c) => c.t === "step").length;
+    s.setState({ running: false });
+    s.getState().step(100);
+    s.getState().step(100);
+    expect(steps()).toBe(1);
+    emit(worker, { t: "frame", frame: { tick: 100 } });
+    s.getState().step(100);
+    expect(steps()).toBe(2);
+  });
+
+  it("drops the old world's charts when a different world is announced", async () => {
+    const { store, worker } = await boot();
+    const s = store.useSimStore;
+    s.setState({ popHistory: [{ tick: 900, population: 5, species: 1 }] });
+    emit(worker, { t: "world", gen: 7, origin: origin(1), tunables: {} });
+    expect(s.getState().popHistory).toEqual([]);
   });
 
   it("drops the spotlight and adopts the seed only when the world itself changes", async () => {

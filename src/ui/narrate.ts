@@ -24,7 +24,7 @@
 import { CRITICAL_FRAC, HUNGRY_FRAC, THIRSTY_FRAC } from "@sim/constants";
 import { TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import type { Creature } from "@sim/types";
-import type { Family, VitalCaps, WorldEvent } from "@worker/protocol";
+import type { DeathCause, Family, VitalCaps, WorldEvent } from "@worker/protocol";
 
 // ── World events ─────────────────────────────────────────────────────────────
 
@@ -199,33 +199,56 @@ export function familyLine(f: Family): string {
  * describes the evolved policy, not the body. Turn/Accelerate (slots 0–1) are excluded
  * because they fire almost every tick for everyone and would drown out real choices.
  */
-const BEHAVIOR_PHRASE: Record<number, string> = {
-  2: "Spends its time feeding.",
-  3: "Spends its time at the water.",
-  4: "Spends its time hunting.",
-  5: "Spends its time seeking a mate.",
-  6: "Spends its time laying scent trails.",
-  7: "Spends its time tending its home.",
+const HABIT: Record<number, string> = {
+  2: "feed",
+  3: "drink",
+  4: "fight",
+  5: "mate",
+  6: "lay scent trails",
+  7: "tend its home",
 };
 
 /** The floor below which the histogram is noise, not a habit — see `describeBehavior`. */
 const BEHAVIOR_MIN = 0.5;
+/** How close to the strongest urge another must come to be named alongside it. */
+const BEHAVIOR_TIE = 0.95;
 
 export function describeBehavior(c: Creature): string {
   const w = c.actionWindow;
-  let bestSlot = -1;
   let best = 0;
-  for (let k = 2; k < w.length; k++) {
-    const v = w[k] as number;
-    if (v > best) {
-      best = v;
-      bestSlot = k;
-    }
-  }
+  for (let k = 2; k < w.length; k++) best = Math.max(best, w[k] as number);
   // A near-empty histogram means it has not committed to anything yet; naming a habit
   // off a rounding-error-sized slot would be a fabrication.
-  if (bestSlot < 0 || best < BEHAVIOR_MIN) return "Still just wandering.";
-  return BEHAVIOR_PHRASE[bestSlot] ?? "Still just wandering.";
+  if (best < BEHAVIOR_MIN) return "Still just wandering.";
+  // The histogram counts attempts, not successes, and several gates often fire together:
+  // say what it tries to do, and name every urge that is as strong as the strongest.
+  const habits: string[] = [];
+  for (let k = 2; k < w.length; k++) {
+    const habit = HABIT[k];
+    if (habit !== undefined && (w[k] as number) >= best * BEHAVIOR_TIE) habits.push(habit);
+  }
+  if (habits.length === 0) return "Still just wandering.";
+  if (habits.length > 3) return "Tries a bit of everything at once.";
+  const last = habits.pop() as string;
+  return `Mostly tries to ${habits.length > 0 ? `${habits.join(", ")} and ${last}` : last}.`;
+}
+
+/** How the card's epilogue opens: what became of a creature that has left the world. */
+export function describeDeath(cause: DeathCause | null): string {
+  switch (cause) {
+    case "killed":
+      return "Killed by another creature";
+    case "old age":
+      return "Died of old age";
+    case "thirst":
+      return "Died of thirst";
+    case "hunger":
+      return "Starved";
+    case "removed":
+      return "Removed by you";
+    default:
+      return "Gone from the world";
+  }
 }
 
 const MINUTE = 60_000;

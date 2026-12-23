@@ -17,6 +17,7 @@ import type { Creature, WorldOrigin } from "@sim/types";
 import { savedWorldStatus } from "@worker/persistence";
 import type {
   Command,
+  DeathCause,
   Event,
   Family,
   GenomePatch,
@@ -210,6 +211,8 @@ interface SimState {
    * last missed at. The card stays up as an epilogue, with its last known state.
    */
   inspectedGoneAt: number | null;
+  /** Why the creature on the card died; null while it lives or when unknown. */
+  deathCause: DeathCause | null;
   /** True once the worker has been created and `init` sent. */
   ready: boolean;
   /**
@@ -324,6 +327,8 @@ interface SimState {
   setParam(key: string, value: number): void;
   editGenome(id: number, patch: GenomePatch): void;
   spawn(spec: SpawnSpec): void;
+  /** Place a genetic copy of a living creature beside it, and open its card. */
+  clone(id: number): void;
   remove(id: number): void;
   paint(field: PaintField, cell: number, delta: number, brush?: number): void;
   setTool(tool: Tool): void;
@@ -367,6 +372,8 @@ function send(cmd: Command): void {
  * the card closes; without this it would land and reopen the card.
  */
 let dismissedId: number | null = null;
+/** Whether a `step` is still running in the worker (cleared by the frame it ends with). */
+let stepPending = false;
 
 /**
  * `setParam` sends and the worker's acknowledgements of them. While a send is
@@ -415,6 +422,7 @@ export const useSimStore = create<SimState>((set, get) => ({
   inspectedCaps: null,
   inspectedFamily: null,
   inspectedGoneAt: null,
+  deathCause: null,
   ready: false,
   params: {},
   origin: null,
@@ -465,6 +473,10 @@ export const useSimStore = create<SimState>((set, get) => ({
     // Stepping only makes sense while paused (the loop advances time otherwise), and never
     // against a dead worker.
     if (get().running || get().workerCrashed) return;
+    // One at a time: a held key repeats faster than a long step runs, and the queue it
+    // built would hold up play, inspect and save until it drained.
+    if (stepPending) return;
+    stepPending = true;
     send({ t: "step", ticks });
   },
   inspect(id) {
@@ -553,6 +565,10 @@ export const useSimStore = create<SimState>((set, get) => ({
     // The worker watches (and opens a card for) the newborn; let that card through.
     dismissedId = null;
     send({ t: "spawn", spec });
+  },
+  clone(id) {
+    dismissedId = null;
+    send({ t: "clone", id });
   },
   remove(id) {
     send({ t: "delete", id });
@@ -678,6 +694,7 @@ export function startWorker(): Worker {
     switch (msg.t) {
       case "frame":
         latestFrame.current = msg.frame;
+        stepPending = false;
         break;
       case "stats": {
         const total = Object.values(msg.stats.population).reduce((a, b) => a + b, 0);
@@ -733,6 +750,7 @@ export function startWorker(): Worker {
         if (s.inspected?.id === msg.id) {
           useSimStore.setState({
             inspectedGoneAt: msg.tick,
+            deathCause: msg.cause,
             // The camera has nothing left to follow.
             followId: s.followId === msg.id ? null : s.followId,
           });
@@ -785,6 +803,11 @@ export function startWorker(): Worker {
       case "world":
         if (msg.paramSeq !== undefined) paramAcked = Math.max(paramAcked, msg.paramSeq);
         useSimStore.setState((s) => ({
+          // A stats message sent before the swap can land after the action that cleared
+          // the charts; the swap itself is where the old world's series really ends.
+          ...(msg.gen === s.worldEpoch
+            ? {}
+            : { stats: null, popHistory: [], lineageHistory: [], topLineages: [] }),
           worldEpoch: msg.gen,
           // Lineage ids belong to one world; a spotlight never carries over a swap.
           spotlight: msg.gen === s.worldEpoch ? s.spotlight : null,

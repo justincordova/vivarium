@@ -56,7 +56,7 @@ function PopulationChart(): React.ReactElement {
         <span>life over time</span>
         <span className="flex gap-2 normal-case tracking-normal">
           <LegendKey color={ACCENT} label="creatures" />
-          <LegendKey color={ACCENT_2} label="species" />
+          <LegendKey color={ACCENT_2} label="groups" />
         </span>
       </div>
       <ResponsiveContainer width="100%" height={92}>

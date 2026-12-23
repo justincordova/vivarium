@@ -8,19 +8,21 @@
 
 import { makeConfig } from "@sim/config";
 import { ARROWS } from "@sim/constants";
-import { expressTrait } from "@sim/genetics";
+import { distance, expressTrait } from "@sim/genetics";
 import { totalEnergy, totalWater } from "@sim/stats";
-import { tick } from "@sim/tick";
+import { maxHealth, tick } from "@sim/tick";
 import type { Creature } from "@sim/types";
 import { createWorld } from "@sim/world";
 import { describe, expect, it } from "vitest";
 import {
+  applyClone,
   applyDelete,
   applyEditGenome,
   applyPaint,
   applySetParam,
   applySpawn,
   cellIndexOf,
+  deathCause,
   eldestOfLineage,
   familyOf,
 } from "../../src/worker/commands";
@@ -68,6 +70,66 @@ describe("applySpawn", () => {
     const c = world.creatures.find((cr) => cr.id === id) as Creature;
     expect(expressTrait(c.genome.size)).toBeCloseTo(7, 5);
     expect(expressTrait(c.genome.diet)).toBeCloseTo(0.9, 5);
+  });
+});
+
+describe("a spawned creature belongs to the world it lands in", () => {
+  it("starts healthy and able to mate with the natives", () => {
+    const world = createWorld(1, makeConfig({}));
+    for (let i = 0; i < 300; i++) tick(world);
+    const native = world.creatures[0] as Creature;
+    const id = applySpawn(world, spec({ x: native.x, y: native.y }));
+    const c = world.creatures.find((cr) => cr.id === id) as Creature;
+    const t = world.config.tunables;
+    expect(c.health).toBe(maxHealth(c, t));
+    expect(distance(c.genome, native.genome, t)).toBeLessThan(t.SPECIES_COMPAT_THRESHOLD);
+    // Its genes are its own: editing the spawn must not reach the native it was copied from.
+    expect(c.genome.weightsA).not.toBe(native.genome.weightsA);
+  });
+
+  it("can still be placed in an empty world", () => {
+    const world = createWorld(1, makeConfig({}));
+    for (const id of [...world.creatureIds]) applyDelete(world, id);
+    const e0 = totalEnergy(world);
+    expect(applySpawn(world, spec())).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < 20; i++) tick(world);
+    expect(totalEnergy(world)).toBe(e0);
+  });
+});
+
+describe("applyClone", () => {
+  it("places the same genes in the same bloodline, and conserves both ledgers", () => {
+    const world = createWorld(1, makeConfig({}));
+    const source = world.creatures[2] as Creature;
+    const e0 = totalEnergy(world);
+    const w0 = totalWater(world);
+    const id = applyClone(world, source.id);
+    const c = world.creatures.find((cr) => cr.id === id) as Creature;
+    expect(c.genome).toEqual(source.genome);
+    expect(c.genome.weightsA).not.toBe(source.genome.weightsA);
+    expect(c.age).toBe(0);
+    expect(world.lineageRoots[id]).toBe(world.lineageRoots[source.id] ?? source.id);
+    tick(world);
+    expect(totalEnergy(world)).toBe(e0);
+    expect(totalWater(world)).toBe(w0);
+  });
+
+  it("does nothing when the original is gone", () => {
+    const world = createWorld(1, makeConfig({}));
+    const n = world.creatures.length;
+    expect(applyClone(world, 999999)).toBe(-1);
+    expect(world.creatures.length).toBe(n);
+  });
+});
+
+describe("deathCause", () => {
+  it("reads the final body and the reserves it was last seen with", () => {
+    const c = createWorld(1, makeConfig({})).creatures[0] as Creature;
+    const fed = { energy: 100, hydration: 100 };
+    expect(deathCause({ ...c, health: 0 }, fed)).toBe("killed");
+    expect(deathCause({ ...c, health: 50, age: 1e9 }, fed)).toBe("old age");
+    expect(deathCause({ ...c, health: 50, age: 10 }, { energy: 1, hydration: 90 })).toBe("hunger");
+    expect(deathCause({ ...c, health: 50, age: 10 }, { energy: 90, hydration: 1 })).toBe("thirst");
   });
 });
 
