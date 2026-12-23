@@ -15,7 +15,13 @@
 
 import { arrowCount } from "@sim/brain";
 import * as C from "@sim/constants";
-import { cellCompartment, fieldCompartment, transfer, transferUpTo } from "@sim/energy";
+import {
+  type Compartment,
+  cellCompartment,
+  fieldCompartment,
+  transfer,
+  transferUpTo,
+} from "@sim/energy";
 import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
 import { registerLineage } from "@sim/history";
 import { maxHealth } from "@sim/tick";
@@ -150,22 +156,51 @@ export function applySpawn(world: World, spec: SpawnSpec): number {
 /** Endowment of a clone: enough to live on and breed from, as for a spawn. */
 const CLONE_ENERGY = 900;
 const CLONE_HYDRATION = 400;
+/** How far beside its original a clone appears, in world units. */
+const CLONE_OFFSET = 4;
+
+/** How many cells out a newborn's water is gathered from. */
+const WATER_GATHER_RINGS = 8;
+
+/** Fill `into` with up to `want` water from the cell at (x, y), then from ever wider rings
+ * around it: one creature's endowment can be more than a dry cell holds. */
+function gatherWater(world: World, x: number, y: number, into: Compartment, want: number): void {
+  const { gridCols: cols, gridRows: rows } = world.config;
+  const home = cellIndexOf(world, x, y);
+  const c0 = home % cols;
+  const r0 = Math.floor(home / cols);
+  let left = want;
+  for (let ring = 0; ring <= WATER_GATHER_RINGS && left > 0; ring++) {
+    for (let r = Math.max(0, r0 - ring); r <= Math.min(rows - 1, r0 + ring); r++) {
+      for (let c = Math.max(0, c0 - ring); c <= Math.min(cols - 1, c0 + ring); c++) {
+        if (Math.max(Math.abs(r - r0), Math.abs(c - c0)) !== ring) continue;
+        left -= transferUpTo(cellCompartment(world.fields.water, r * cols + c), into, left);
+        if (left <= 0) return;
+      }
+    }
+  }
+}
 
 /**
  * Place an exact genetic copy of creature `id` beside it, as its child (so it joins the
  * bloodline). It starts life fresh: age 0, full health, no memory. Returns the new id,
- * or -1 if the original is no longer alive.
+ * or -1 if the original is no longer alive or there is no water nearby to give it.
  */
 export function applyClone(world: World, id: number): number {
   const source = world.creatures.find((c) => c.id === id);
   if (source === undefined) return -1;
-  const { x, y } = source;
+  // A step to the side the world has room on, so the two don't sit exactly on top of each
+  // other and a click can still pick either.
+  const side = source.x < world.config.worldWidth / 2 ? CLONE_OFFSET : -CLONE_OFFSET;
+  const x = clamp(source.x + side, 0, world.config.worldWidth);
+  const { y } = source;
   const genome = structuredClone(source.genome);
   return place(world, { x, y, genome, energy: CLONE_ENERGY, hydration: CLONE_HYDRATION }, id);
 }
 
 /** Add a newborn to the world, its endowment transferred in from the reservoir and the
- * local water cell. `parentId` null founds a new bloodline. */
+ * water around it. `parentId` null founds a new bloodline. Returns -1, with nothing moved,
+ * when it needs water and there is none nearby: it would die on the next tick. */
 function place(
   world: World,
   at: { x: number; y: number; genome: Genome; energy: number; hydration: number },
@@ -173,7 +208,7 @@ function place(
 ): number {
   const { x, y, genome } = at;
   const creature: Creature = {
-    id: world.nextId++,
+    id: -1, // assigned once it is certain to be placed
     parentId,
     x,
     y,
@@ -190,14 +225,12 @@ function place(
     actionWindow: new Float32Array(C.ACTIONS),
   };
   creature.health = maxHealth(creature, world.config.tunables);
+  const water = Math.max(0, Math.round(at.hydration));
+  gatherWater(world, x, y, fieldCompartment(creature, "hydration"), water);
+  if (water > 0 && creature.hydration === 0) return -1;
+  creature.id = world.nextId++;
   const reservoir = fieldCompartment(world, "solarReservoir");
   transferUpTo(reservoir, fieldCompartment(creature, "energy"), Math.max(0, Math.round(at.energy)));
-  const cell = cellCompartment(world.fields.water, cellIndexOf(world, x, y));
-  transferUpTo(
-    cell,
-    fieldCompartment(creature, "hydration"),
-    Math.max(0, Math.round(at.hydration)),
-  );
 
   world.creatures.push(creature);
   world.creatureIds.push(creature.id);

@@ -211,6 +211,9 @@ function step(): void {
 function advance(w: World, n: number): boolean {
   try {
     for (let i = 0; i < n; i++) {
+      // Every tick, not once a batch: the cause of a death is read from the reserves the
+      // creature had just before it, and those change a lot over a 100-tick step.
+      noteWatched();
       tick(w);
       recordHistory(w);
     }
@@ -422,6 +425,7 @@ async function boot(
   // session is its own trap.
   if (storageUnreadable) {
     autosaver = null;
+    autosaveFailing = true; // a later world that saves fine takes the warning down
     post({
       t: "persistError",
       kind: "storage",

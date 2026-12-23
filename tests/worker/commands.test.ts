@@ -114,6 +114,34 @@ describe("applyClone", () => {
     expect(totalWater(world)).toBe(w0);
   });
 
+  it("gives a clone of a clone enough water to live, taken from around it", () => {
+    const world = createWorld(1, makeConfig({}));
+    const w0 = totalWater(world);
+    let id = (world.creatures[2] as Creature).id;
+    for (let i = 0; i < 4; i++) {
+      const parent = world.creatures.find((cr) => cr.id === id) as Creature;
+      id = applyClone(world, id);
+      const c = world.creatures.find((cr) => cr.id === id) as Creature;
+      expect(c.hydration).toBe(400);
+      expect(c.x).not.toBe(parent.x);
+    }
+    expect(totalWater(world)).toBe(w0);
+    tick(world);
+    expect(world.creatureIds).toContain(id);
+  });
+
+  it("refuses, moving nothing, where there is no water to live on", () => {
+    const world = createWorld(1, makeConfig({}));
+    world.fields.water.fill(0);
+    const n = world.creatures.length;
+    const e0 = totalEnergy(world);
+    const nextId = world.nextId;
+    expect(applyClone(world, (world.creatures[2] as Creature).id)).toBe(-1);
+    expect(world.creatures.length).toBe(n);
+    expect(totalEnergy(world)).toBe(e0);
+    expect(world.nextId).toBe(nextId);
+  });
+
   it("does nothing when the original is gone", () => {
     const world = createWorld(1, makeConfig({}));
     const n = world.creatures.length;
