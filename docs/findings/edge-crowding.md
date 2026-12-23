@@ -23,5 +23,9 @@ creature that hits a wall (today only its position and velocity are clamped).
 
 The bounce frees creatures pinned to the wall itself but does not thin the crowd, and it
 would change every existing seed, so it is not worth shipping alone. SPEC §World treats
-edge effects as desirable. If the crowd ever has to go, the untested lever is a sense of
-the wall: no sensor reports one today.
+edge effects as desirable.
+
+**Update, 2026-12-23 (v1.5.0):** creatures now sense the wall (sensor 17, `EdgeAngle`), and
+water and kin relative to their heading. The crowd remains: over 60,000 ticks on seeds 1–4
+the share near an edge was 28%, 17%, 24% and 26% in the last 10,000 ticks. There was no
+same-length baseline, so any improvement is unproven.

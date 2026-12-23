@@ -84,6 +84,35 @@ function relAngle(c: Creature, tx: number, ty: number): number {
 }
 
 /**
+ * The direction `(dx, dy)` in `c`'s own frame, as unit components: `ahead` (+ in front,
+ * − behind) and `side` (+ the way a positive turn goes). A zero vector stays zero.
+ */
+export function bodyDirection(
+  c: Creature,
+  dx: number,
+  dy: number,
+): { ahead: number; side: number } {
+  const len = fm.hypot(dx, dy);
+  if (len === 0) return { ahead: 0, side: 0 };
+  const hx = fm.cos(c.heading);
+  const hy = fm.sin(c.heading);
+  return { ahead: (dx * hx + dy * hy) / len, side: (dy * hx - dx * hy) / len };
+}
+
+/**
+ * Sensor 17: the relative angle (as `relAngle`) of the way back into the world, scaled by
+ * how near its edge is — 0 beyond `radius` of every wall, rising to full strength at one.
+ * Turning the way it points leads away from the wall; in a corner it points between both.
+ */
+export function edgeAngle(c: Creature, config: Config, radius: number): number {
+  const nearness = (d: number): number => (d < radius ? 1 - d / radius : 0);
+  const dx = nearness(c.x) - nearness(config.worldWidth - c.x);
+  const dy = nearness(c.y) - nearness(config.worldHeight - c.y);
+  if (dx === 0 && dy === 0) return 0;
+  return relAngle(c, c.x + dx, c.y + dy) * Math.min(1, fm.hypot(dx, dy));
+}
+
+/**
  * Fold an angle into `[−π, π)` in O(1). Headings are wrapped every turn so they stay
  * small: an unwrapped heading drifts without bound over a persistent world's life,
  * and both loop-based folding and Float32 frame encoding degrade with its magnitude.
@@ -222,8 +251,10 @@ function senseContext(
   food: Percept | null;
   mate: Percept | null;
   threat: Percept | null;
+  /** Nearest creature this one could eat — what an attack strikes, whatever food is closer. */
+  prey: Percept | null;
   mateInReachFull: boolean;
-  /** The 21-element sensor vector (SPEC.md §Sensors) — the patchbay `think` input. */
+  /** The 24-element sensor vector (SPEC.md §Sensors) — the patchbay `think` input. */
   senses: Float32Array;
 } {
   const t = world.config.tunables;
@@ -293,6 +324,7 @@ function senseContext(
 
   const mateScarce = world.creatures.length < t.ALLEE_POP_THRESHOLD;
   const food = nearest((o) => classifyFood(self, o), true);
+  const prey = nearest((o) => classifyFood(self, o), false);
   const threat = nearest((o) => isThreat(self, o, t), false);
   const mate = nearest((o) => isMate(self, o, t, mateScarce), false);
 
@@ -367,19 +399,17 @@ function senseContext(
   senses[Sensor.LocalWater] = localWater;
   senses[Sensor.LocalFertility] = Math.min(1, fertility / t.FERTILITY_CELL_MAX);
   senses[Sensor.ScentValue] = Math.min(1, scent / t.SCENT_SENSOR_MAX);
-  // Scent gradient direction (sensor 17): the signed relative angle toward the
-  // higher-scent neighbor cell. Fed 0 in v1 (a reserved sensor per SPEC.md §Sensors
-  // "some may be fed zeros initially and enabled one at a time") — deferring the
-  // gradient sample keeps "change one thing at a time" and avoids a second field pass.
-  senses[Sensor.ScentGradient] = 0;
+  senses[Sensor.EdgeAngle] = edgeAngle(self, world.config, senseRadius);
 
-  // Terrain senses (Living World, Phase 6B). Local biome normalized to 0..1, and a unit
-  // vector toward the nearest water cell (0,0 if none within the search radius). All
-  // read-only functions of terrain + position → deterministic.
+  // Terrain senses (Living World, Phase 6B). Local biome normalized to 0..1, and the
+  // direction of the nearest water cell in the creature's own frame (0,0 if none within
+  // the search radius). Body-relative because a brain has no sense of its own heading, so
+  // a compass direction would be unusable. Read-only functions of terrain + pose.
   senses[Sensor.LocalBiome] = (world.terrain.biome[cellIdx] as number) / 4;
   const [wdx, wdy] = nearestWaterDir(world, self.x, self.y);
-  senses[Sensor.WaterDirX] = wdx;
-  senses[Sensor.WaterDirY] = wdy;
+  const toWater = bodyDirection(self, wdx, wdy);
+  senses[Sensor.WaterAhead] = toWater.ahead;
+  senses[Sensor.WaterSide] = toWater.side;
 
   // Kin senses (Society, Phase 7A). A same-lineage-root neighbor scan over the spatial
   // hash — deterministic (index order from `queryWithin`), read-only over
@@ -402,18 +432,13 @@ function senseContext(
     }
   }
   if (nearestKin !== null) {
-    const kdx = nearestKin.x - self.x;
-    const kdy = nearestKin.y - self.y;
-    const klen = fm.hypot(kdx, kdy);
-    senses[Sensor.KinDirX] = klen > 0 ? kdx / klen : 0;
-    senses[Sensor.KinDirY] = klen > 0 ? kdy / klen : 0;
-  } else {
-    senses[Sensor.KinDirX] = 0;
-    senses[Sensor.KinDirY] = 0;
+    const toKin = bodyDirection(self, nearestKin.x - self.x, nearestKin.y - self.y);
+    senses[Sensor.KinAhead] = toKin.ahead;
+    senses[Sensor.KinSide] = toKin.side;
   }
   senses[Sensor.KinDensity] = Math.min(1, kinCount / (2 * t.REPRO_CROWD_LIMIT));
 
-  return { ctx, food, mate, threat, mateInReachFull, senses };
+  return { ctx, food, mate, threat, prey, mateInReachFull, senses };
 }
 
 /**
@@ -422,14 +447,20 @@ function senseContext(
  * (expanding square rings around the creature's cell), so it never iterates a Set or
  * depends on insertion order.
  */
-function nearestWaterDir(world: World, x: number, y: number): [number, number] {
+export function nearestWaterDir(world: World, x: number, y: number): [number, number] {
   const { gridCols: cols, gridRows: rows, worldWidth: ww, worldHeight: wh } = world.config;
   const cw = ww / cols;
   const ch = wh / rows;
   const c0 = Math.min(cols - 1, Math.max(0, Math.floor((x / ww) * cols)));
   const r0 = Math.min(rows - 1, Math.max(0, Math.floor((y / wh) * rows)));
   const MAX_RING = 8; // bounded search — a local sense, not a global oracle
+  let bestX = 0;
+  let bestY = 0;
+  let bestD = Number.POSITIVE_INFINITY;
   for (let ring = 0; ring <= MAX_RING; ring++) {
+    // A ring is square, so its corners are farther than the next ring's sides: keep
+    // scanning until no cell centre further out could be closer than the best so far.
+    if ((ring - 0.5) * Math.min(cw, ch) > bestD) break;
     for (let dr = -ring; dr <= ring; dr++) {
       const rr = r0 + dr;
       if (rr < 0 || rr >= rows) continue;
@@ -438,18 +469,19 @@ function nearestWaterDir(world: World, x: number, y: number): [number, number] {
         if (ring > 0 && Math.abs(dr) !== ring && Math.abs(dc) !== ring) continue;
         const cc = c0 + dc;
         if (cc < 0 || cc >= cols) continue;
-        if (world.terrain.biome[rr * cols + cc] === Biome.Water) {
-          const tx = (cc + 0.5) * cw;
-          const ty = (rr + 0.5) * ch;
-          const ddx = tx - x;
-          const ddy = ty - y;
-          const len = fm.hypot(ddx, ddy);
-          return len > 0 ? [ddx / len, ddy / len] : [0, 0];
+        if (world.terrain.biome[rr * cols + cc] !== Biome.Water) continue;
+        const ddx = (cc + 0.5) * cw - x;
+        const ddy = (rr + 0.5) * ch - y;
+        const d = fm.hypot(ddx, ddy);
+        if (d < bestD) {
+          bestX = ddx;
+          bestY = ddy;
+          bestD = d;
         }
       }
     }
   }
-  return [0, 0];
+  return bestD > 0 && bestD < Number.POSITIVE_INFINITY ? [bestX / bestD, bestY / bestD] : [0, 0];
 }
 
 function cellIndexOf(config: Config, x: number, y: number): number {
@@ -547,6 +579,7 @@ interface PlannedAction {
   foodId: number | null;
   mateId: number | null;
   threatId: number | null;
+  preyId: number | null;
   /** Whether the mate was within reach at snapshot time (decisions are snapshot-based). */
   mateInReach: boolean;
 }
@@ -560,7 +593,7 @@ export function tick(world: World): void {
   const planned: PlannedAction[] = [];
   for (let i = 0; i < world.creatures.length; i++) {
     const c = world.creatures[i] as Creature;
-    const { ctx, food, mate, threat, mateInReachFull, senses } = senseContext(c, snap, world);
+    const { ctx, food, mate, threat, prey, mateInReachFull, senses } = senseContext(c, snap, world);
     // Active brain: rule policy (Phases 0–3) or patchbay forward pass (Phase 4),
     // selected by config.brainKind. The patchbay writes c.hidden back for recurrence.
     const intents = runBrain(world, c, ctx, senses);
@@ -570,6 +603,7 @@ export function tick(world: World): void {
       foodId: food?.id ?? null,
       mateId: mate?.id ?? null,
       threatId: threat?.id ?? null,
+      preyId: prey?.id ?? null,
       mateInReach: mateInReachFull,
     });
   }
@@ -787,9 +821,10 @@ function applyCreature(
     tryEat(world, c, plan.foodId, t, snap);
   }
 
-  // Attack: contest against the committed target if in reach and stronger.
-  if (plan.intents.attack && plan.foodId !== null) {
-    tryAttack(world, c, plan.foodId, byId, reservoir, t);
+  // Attack: contest against the nearest prey if in reach and stronger. Not `foodId`: a
+  // plant is nearly always closer than the prey, and would leave the strike with no target.
+  if (plan.intents.attack && plan.preyId !== null) {
+    tryAttack(world, c, plan.preyId, byId, reservoir, t);
   }
 
   // Mate: reproduce with the committed mate if in reach (snapshot) + both thresholds.

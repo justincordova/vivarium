@@ -63,3 +63,37 @@ describe("predation — carrion is edible", () => {
     }
   });
 });
+
+describe("predation — an attack strikes prey", () => {
+  it("even when a plant is closer than the prey", () => {
+    const world = createWorld(5, makeConfig({ brainKind: "patchbay" }));
+    const hunter = world.creatures.find((c) => (c.genome.diet[0] as number) > 0.5) as Creature;
+    const prey = world.creatures.find((c) => (c.genome.diet[0] as number) < 0.5) as Creature;
+    world.creatures = [hunter, prey];
+    world.creatureIds = [hunter.id, prey.id];
+    hunter.genome.aggression = [10, 10];
+    hunter.genome.size = [10, 10];
+    prey.genome.size = [2, 2];
+    prey.genome.armor = [0, 0];
+    prey.genome.speed = [0, 0];
+    hunter.genome.matingThreshold = [500, 500]; // hunt, don't court
+    hunter.energy = 400;
+    prey.x = Math.min(world.config.worldWidth - 1, hunter.x + 0.5);
+    prey.y = hunter.y;
+    const plant = world.plants[0] as (typeof world.plants)[number];
+    const before = prey.health;
+    for (let i = 0; i < 100 && prey.health >= before; i++) {
+      prey.x = Math.min(world.config.worldWidth - 1, hunter.x + 0.5);
+      prey.y = hunter.y;
+      plant.x = hunter.x;
+      plant.y = hunter.y;
+      plant.energy = 1000;
+      world.plants = [plant]; // always closer than the prey, never eaten up
+      hunter.hydration = 100;
+      prey.hydration = 100;
+      prey.energy = 400;
+      tick(world);
+    }
+    expect(prey.health).toBeLessThan(before);
+  });
+});

@@ -21,6 +21,7 @@ import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "./genetics";
 import { registerLineage } from "./history";
 import { createRngBundle, gaussian } from "./rng";
 import { generateTerrain } from "./terrain";
+import { maxHealth } from "./tick";
 import {
   type Allele,
   Biome,
@@ -108,14 +109,14 @@ function applySeedWiring(t: BrainTemplate, H: number): void {
   wire(arrowHiddenAction(2, 2, H), 2.0); // hidden 2 → eat
   wire(arrowHiddenAction(2, 5, H), 2.0); // hidden 2 → mate
   // Attack shares hidden 2 with eat because for a carnivore attacking *is* eating:
-  // `classifyFood` marks weaker agents as food, so the food-angle→turn arrow above
-  // already steers a carnivore at prey, and `tryAttack` targets that same `plan.foodId`.
+  // `classifyFood` marks weaker agents as food, so the food-angle→turn arrow above can
+  // steer a carnivore at prey, and `tryAttack` strikes the nearest prey (`plan.preyId`).
   // Without this one arrow the `Attack` output is the only action no seed circuit can
   // reach, so predation never occurs, carnivory cannot be selected on (a trait needs the
   // behavior to exist before it can be scored), and predator–prey oscillation never
-  // starts. Cheap for non-predators: a herbivore's `foodId` is a plant, which misses the
-  // creature `byId` map, and an out-of-reach target returns — both *before* the attack
-  // cost is charged, so this is "strike when adjacent to prey", not a standing drain.
+  // starts. Not a standing drain: with no prey in sight there is no target, and an
+  // out-of-reach one returns *before* the attack cost is charged, so this is "strike when
+  // adjacent to prey".
   wire(arrowHiddenAction(2, 4, H), 2.0); // hidden 2 → attack
   // Nest intent from kin proximity via hidden 3 (Society, Phase 7A): when same-lineage
   // kin are nearby (KinDensity, sensor 23) the creature attempts to build/reinforce a
@@ -129,12 +130,11 @@ function applySeedWiring(t: BrainTemplate, H: number): void {
   // terrain, water was a uniform field and an unwired cold start stayed hydrated by
   // accident; terrain made water real geography, so a founder with no drink arrow
   // dehydrates no matter where it wanders. `LocalWater` (sensor 14) is the same scalar
-  // the rule policy gates thirst on, and it is direction-free — unlike `WaterDirX/Y`
-  // (19/20), which are *world-frame* unit vectors and cannot steer a body-relative
-  // `turn` without a heading term. So the reachable circuit is "drink where it is wet",
-  // not "path to water": wandering crosses shorelines, drinking there pays, and
-  // evolution builds the pathing on top. Same contract as the forage/mate/nest seeds —
-  // a starting bias that makes the action *reachable*, not a scripted policy.
+  // the rule policy gates thirst on. The reachable circuit is "drink where it is wet",
+  // not "path to water": wandering crosses shorelines, drinking there pays, and evolution
+  // can build the pathing on top from `WaterAhead`/`WaterSide` (19/20). Same contract as
+  // the forage/mate/nest seeds — a starting bias that makes the action *reachable*, not a
+  // scripted policy.
   wire(arrowSensorHidden(14, 4, H), 2.0); // LocalWater → hidden 4
   wire(arrowHiddenAction(4, 3, H), 2.0); // hidden 4 → drink
 }
@@ -425,13 +425,14 @@ export function createWorld(seed: number, config: Config): World {
       vy: 0,
       energy: 0,
       hydration: 0,
-      health: C.MAX_HEALTH_BASE,
+      health: 0,
       age: 0,
       genome,
       hidden: new Float32Array(config.hidden),
       ruleState: { mode: "wander", targetId: -1, targetKind: "none", committedTicks: 0 },
       actionWindow: new Float32Array(C.ACTIONS),
     };
+    creature.health = maxHealth(creature, config.tunables);
     // Draw starting energy from the reservoir and hydration from the local water cell.
     transfer(reservoir, fieldCompartment(creature, "energy"), FOUNDER_START_ENERGY);
     const waterCell = cellCompartment(fields.water, cellIndex(config, x, y));

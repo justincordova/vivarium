@@ -575,16 +575,16 @@ export enum Sensor {
   LocalWater = 14,
   LocalFertility = 15,
   ScentValue = 16,
-  ScentGradient = 17,
+  EdgeAngle = 17, // turn that leads away from the world's edge, scaled by nearness
   // Terrain senses (Living World, Phase 6B) — appended so existing sensor indices are
   // unchanged (though the total arrow COUNT/geometry changes, breaking old brains).
   LocalBiome = 18, // normalized biome id (0..1)
-  WaterDirX = 19, // unit vector toward nearest water cell, x
-  WaterDirY = 20, // unit vector toward nearest water cell, y
+  WaterAhead = 19, // nearest water cell: how far ahead (+) or behind (−) its direction is
+  WaterSide = 20, // …and how far to the side, + being the way a positive turn goes
   // Kin senses (Society, Phase 7A) — appended so existing sensor indices are unchanged
   // (though the total arrow COUNT/geometry changes, breaking old brains).
-  KinDirX = 21, // unit vector toward nearest same-lineage neighbor, x
-  KinDirY = 22, // unit vector toward nearest same-lineage neighbor, y
+  KinAhead = 21, // nearest same-lineage neighbor, in the same ahead/side frame
+  KinSide = 22,
   KinDensity = 23, // normalized count of same-lineage neighbors within senseRadius
 }
 

@@ -108,7 +108,5 @@ so they aren't rediscovered as "new":
   in most runs tested, but not every one; see `docs/findings/late-game-floor.md` for the measurements and remaining levers.
 - **Creatures crowd the edges.** About a third live in the outer 10 units; a wall bounce
   did not help (`docs/findings/edge-crowding.md`).
-- **Direction senses are world-frame.** `WaterDirX/Y` and the kin direction are
-  absolute unit vectors, but brains have no heading sense, so they can't turn toward
-  them. A heading-relative angle (like the food/creature senses use) would make them
-  usable. `ScentGradient` is still the reserved zero input.
+- **Two genes do nothing.** `circadian` and `nightVision` are inherited and mutate, but
+  no rule reads them (SPEC §Space & Fields), so the inspector hides them.

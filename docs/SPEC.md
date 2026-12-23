@@ -579,7 +579,7 @@ in this spec.
    for several ticks after a predator leaves view.
 3. **Signals.** An output that emits into a scent/sound field and an input that
    reads it. **Already present in v1** as `emit scent` (action 6) + the scent
-   sensors (16/17). Nobody codes what a signal means; alarm calls — and *deceptive*
+   sensor (16); it reports strength, not direction. Nobody codes what a signal means; alarm calls — and *deceptive*
    alarm calls that scare rivals off food — may evolve. A second signal channel is
    a later rung (version bump).
 4. **Evolving architecture (NEAT / rtNEAT).** Only after the measured ceiling binds
@@ -643,18 +643,22 @@ quantity.
 | 14 | local water | 0..1 | water-field sample (drives `drink` seeking) |
 | 15 | local fertility | 0..1 | fertility-field sample (soil richness) |
 | 16 | scent value at self | 0..1 | emitted-signal field |
-| 17 | scent gradient direction | −1..1 | direction of increasing scent — **fed 0 in v1** (the one reserved sensor deferred per "add sensors slowly"; all others are live) |
+| 17 | edge angle | −1..1 | relative angle of the way back into the world, scaled by nearness: 0 beyond `senseRadius` of every wall, full strength at one (v1.5.0; the slot was a scent gradient reserved at 0) |
 | 18 | local biome | 0..1 | terrain biome of own cell ÷ 4 (Phase 6) |
-| 19 | water direction x | −1..1 | world-frame unit vector toward the nearest water cell; 0 if none in range (Phase 6) |
-| 20 | water direction y | −1..1 | as above (Phase 6) |
-| 21 | kin direction x | −1..1 | world-frame unit vector toward the nearest same-bloodline creature in sense radius; 0 if none (Phase 7) |
-| 22 | kin direction y | −1..1 | as above (Phase 7) |
+| 19 | water ahead | −1..1 | direction of the nearest water cell relative to heading: + ahead, − behind; 0 if none in range (Phase 6, body-relative since v1.5.0) |
+| 20 | water side | −1..1 | …and to the side, + being the way a positive turn goes |
+| 21 | kin ahead | −1..1 | direction of the nearest same-bloodline creature in sense radius, in the same frame; 0 if none (Phase 7, body-relative since v1.5.0) |
+| 22 | kin side | −1..1 | as above |
 | 23 | kin density | 0..1 | same-bloodline neighbours in sense radius ÷ (2 × `REPRO_CROWD_LIMIT`) (Phase 7) |
 
 **Field sampling at continuous positions uses nearest-cell lookup** (deterministic
 and cheap), not bilinear interpolation. Vision is **nearest-object scalars, not
 ray-casts** in v1; ray-casting is deferred to the sensor ladder because it
 balloons the skeleton and violates "add sensors slowly."
+
+**Every direction is relative to the creature's heading.** A brain has no sense of its own
+heading, so a compass direction would be noise to it. A positive angle or side value means
+"a positive turn leads there", which lets one arrow steer toward (or away from) anything.
 
 ### What counts as food / threat / mate
 
@@ -698,7 +702,7 @@ independently.
 | 1 | accelerate | signed scalar | forward/brake; rest = accelerate ≈ 0 (no separate rest output) |
 | 2 | eat | gated | consume nearest food (plant or corpse) in reach if diet permits |
 | 3 | drink | gated | restore hydration from local water field |
-| 4 | attack | gated | initiate combat with nearest agent in reach (see Contests) |
+| 4 | attack | gated | initiate combat with the nearest prey, if in reach (see Contests); a closer plant does not hide it (since v1.5.0) |
 | 5 | mate | gated | attempt reproduction with nearest compatible mate in reach |
 | 6 | emit scent | intensity | write into the scent field at own position |
 | 7 | nest | gated | build or reinforce a nest for its bloodline at own position (Phase 7; `NEST_THRESHOLD`) |
@@ -792,8 +796,8 @@ for the sweep.
 | `metabolism` | scales how much a creature acts per tick: max acceleration and max turn rate are multiplied by `metabolism` (a high-metabolism creature moves and reacts more per tick) | baseline per-tick energy drain ∝ `metabolism` (faster living costs more even at rest) |
 | `aggression` | attack power; initiates combat | energy per attack; injury risk on failed attack |
 | `diet` (0..1) | sets plant vs meat capture via the continuous eat-efficiency curve (see Diet) | specializing gives high yield on one food and near-zero on the other; omnivores pay by being mediocre at both |
-| `circadian` (0..1) | activity phase | off-phase activity → reduced sense & efficiency |
-| `nightVision` | preserves vision in dark | flat upkeep even in daylight |
+| `circadian` (0..1) | activity phase | none yet: carried and inherited, but nothing reads it |
+| `nightVision` | meant to preserve vision in the dark | none yet: carried and inherited, but nothing reads it |
 | `armor` | reduces damage taken | added mass → ↑ metabolism + slower accel |
 | `toxicity` | damages/deters attacker | per-tick upkeep to maintain toxin |
 | `offspringInvestment` | energy packed per offspring | fewer offspring per unit energy; parental depletion |
@@ -1273,15 +1277,15 @@ summer adaptation is winter maladaptation — the optimum *moves*).
   biologically boring.
 - **Day/night is selection pressure, not decoration.** Plants photosynthesize only
   in light; temperature drops at night (small creatures lose heat faster → a
-  nocturnal size cost); vision shrinks in the dark unless `nightVision` pays for
-  it; scent is light-independent. With a `circadian` gene and a light sensor,
-  nocturnal species evolve unprompted. Day length is a swept config parameter.
+  nocturnal size cost); scent is light-independent. Brains have a light sensor, so
+  they can act differently by day and night. **Not built:** vision shrinking in the
+  dark unless `nightVision` pays for it, and `circadian` activity phases. Both genes
+  exist but have no effect. Day length is a swept config parameter.
 - **Temperature is a cost modulator, not its own gene axis in v1.** Creatures do
   not carry a `preferredTemperature` gene; instead local temperature modulates the
   *existing* metabolic cost as a function of `size` (small bodies lose heat faster,
-  so cold cells tax small creatures more) and activity phase (`circadian`). This
-  makes temperature a real, heritable selection pressure — responded to through
-  `size` and `circadian` — without adding a gene. A dedicated thermoregulation
+  so cold cells tax small creatures more). This makes temperature a real, heritable
+  selection pressure — responded to through `size` — without adding a gene. A dedicated thermoregulation
   gene is a deliberate later addition (version bump), not a v1 axis. Any
   temperature surcharge is metabolic and routes to the solar reservoir as heat
   (Energy step 4).
@@ -1491,8 +1495,9 @@ efficiently.
   Opening a shared link never silently overwrites a saved world: if a save exists the
   landing screen asks first.
 - **The inspector is live.** The worker watches the inspected creature and pushes its card
-  every few ticks; when it dies the card turns into an epilogue ("gone from the world at
-  tick N") instead of freezing. Chronicle entries are buttons that find and follow the
+  every few ticks; when it dies the card turns into an epilogue (when it died and of
+  what) instead of freezing. A living creature can be cloned from its card, for the price
+  of a spawn in Terrarium. Chronicle entries are buttons that find and follow the
   eldest living member of that bloodline and spotlight it: every creature outside the
   line is dimmed (the frame carries each creature's lineage root) until Esc or a world
   swap clears it. The HUD's **notables** (eldest creature, biggest living family,
@@ -1503,8 +1508,11 @@ efficiently.
   reads the world's own clock as a calendar (day, season, night), derived on the main
   thread from the tick and the same `TICKS_PER_DAY`/`DAYS_PER_SEASON` phases that drive
   light and `temperatureAt`, so the words always match what creatures feel.
+- **The tour is hands-free watching.** It follows one notable creature at a time (eldest,
+  biggest, best parent, fastest, keenest meat-eater, newest) with a line saying why, moves on
+  after a while or when one dies, and ends as soon as the visitor drags or picks a creature.
 - **Keyboard first.** Space play/pause, → step (shift: 100), 1–4 speed, i/s/x/[/] tools,
-  g science mode, l laboratory, h panels, p photo (the canvas as a PNG), + − 0 zoom and fit, ? help, Esc to
+  g science mode, l laboratory, h panels, t tour, p photo (the canvas as a PNG), + − 0 zoom and fit, ? help, Esc to
   clear. Shortcuts are listed in the
   legend and ignored while typing or adjusting a slider.
 - **Small screens.** The side panels can be hidden (`h`), and start hidden below 768 px
@@ -1521,8 +1529,8 @@ prices them and scores the world.
 - **Influence lives in the World and is serialized** (save v5 → v6, defaulting to full).
   It refills **per tick** (`INFLUENCE_REFILL_TICKS` per point up to `INFLUENCE_MAX`), never
   per wall-clock second, so offline catch-up refills it for free with no separate path.
-- **Costs are ordered by how much they perturb the world:** spawn 25 (a genome that did not
-  evolve), delete 10, drought/flood 40 (moves water around a small area of cells). The budget is a pacing
+- **Costs are ordered by how much they perturb the world:** spawn or clone 25 (a creature
+  that was not born), delete 10, drought/flood 40 (moves water around a small area of cells). The budget is a pacing
   device: you must choose *when* to intervene.
 - **The worker is the rule, the UI a hint.** An unaffordable command is a no-op rejected
   atomically in the worker; the UI also disables the button.

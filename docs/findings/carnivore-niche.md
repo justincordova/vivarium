@@ -133,3 +133,24 @@ often, and whether pursuit closes the gap:
 
 Once hunting pays on its own, (a) and (b) should be re-tried **in that order** — they are
 the right mechanisms, applied prematurely here.
+
+---
+
+## Update, 2026-12-23 (v1.5.0) — a plant could hide the prey
+
+`tryAttack` struck `plan.foodId`, the nearest food of any kind. Plants are nearly always
+closer than prey, so most attacks had no creature to hit. Attacks now have their own target,
+the nearest prey (`plan.preyId`).
+
+That was a bug, but not the blocker. 60,000 ticks on seeds 1–4, every variant with the
+body-relative senses of v1.5.0:
+
+| Variant | Kills, all four seeds | Creatures with diet > 0.5 at the end | Lowest population |
+|---|---|---|---|
+| Old attack target | 1 | none | 36 |
+| **Attack the nearest prey (shipped)** | 1 | none | 36 |
+| …and choose food by distance ÷ digestibility | 6 | none | 19 |
+
+Meat-eaters lasted longer on seed 1 (3.6% of creatures at 10,000–20,000 ticks, against
+none) and were gone by 40,000. The food-choice change was not shipped: a few early kills
+did not justify the deeper dip. The missing prerequisite above still stands.
