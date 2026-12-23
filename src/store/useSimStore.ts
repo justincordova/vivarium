@@ -172,6 +172,11 @@ export function isTransientError(kind: PersistErrorKind): boolean {
  */
 let standingError: { reason: string; kind: PersistErrorKind } | null = null;
 
+/** Errors that mean the world is not being kept, until a save works again. */
+function isSavingError(kind: PersistErrorKind): boolean {
+  return kind === "autosave" || kind === "storage";
+}
+
 function raiseError(reason: string, kind: PersistErrorKind): void {
   const s = useSimStore.getState();
   // After a crash the badge holds the crash reason, which nothing may overwrite: a late
@@ -513,6 +518,7 @@ export const useSimStore = create<SimState>((set, get) => ({
       inspected: null,
       inspectedGoneAt: null,
       followId: null,
+      touring: false,
       // Null `stats` too: it backs the Timeline scrubber and trait histogram. Without
       // this the previous world's whole-run timeline/traits stay on screen until the new
       // (paused) world emits its first stats — which never happens if the user doesn't
@@ -595,7 +601,12 @@ export const useSimStore = create<SimState>((set, get) => ({
   setTouring(on) {
     if (on) {
       get().clearInspected();
-      set({ touring: true, spotlight: null });
+      // Where the panels don't fit beside the world they would cover the creature.
+      set({
+        touring: true,
+        spotlight: null,
+        panelsOpen: get().panelsOpen && panelsFitByDefault(),
+      });
     } else {
       set({ touring: false, followId: null });
     }
@@ -690,6 +701,7 @@ export const useSimStore = create<SimState>((set, get) => ({
       inspected: null,
       inspectedGoneAt: null,
       followId: null,
+      touring: false,
       // Blank `stats` (timeline + trait histogram) so the old world's history doesn't
       // linger under the freshly imported, paused world. See `reinit` for the rationale.
       stats: null,
@@ -805,9 +817,9 @@ export function startWorker(): Worker {
         raiseError(msg.reason, msg.kind ?? "autosave");
         break;
       case "persistRecovered":
-        if (standingError?.kind === "autosave") standingError = null;
+        if (standingError !== null && isSavingError(standingError.kind)) standingError = null;
         useSimStore.setState((s) =>
-          s.persistErrorKind === "autosave" && !s.workerCrashed ? { persistError: null } : {},
+          isSavingError(s.persistErrorKind) && !s.workerCrashed ? { persistError: null } : {},
         );
         break;
       case "report":
@@ -833,6 +845,7 @@ export function startWorker(): Worker {
           worldEpoch: msg.gen,
           // Lineage ids belong to one world; a spotlight never carries over a swap.
           spotlight: msg.gen === s.worldEpoch ? s.spotlight : null,
+          lineageGone: msg.gen === s.worldEpoch ? s.lineageGone : null,
           origin: msg.origin,
           params: paramAcked >= paramSent ? msg.tunables : s.params,
           detached: msg.origin?.edited ?? false,
@@ -850,6 +863,8 @@ export function startWorker(): Worker {
           workerCrashed: true,
           persistError: `the simulation stopped: ${msg.reason}`,
           running: false,
+          touring: false,
+          followId: null,
         });
         break;
     }
@@ -865,6 +880,8 @@ export function startWorker(): Worker {
       workerCrashed: true,
       persistError: e.message !== "" ? e.message : "the simulation worker stopped",
       running: false,
+      touring: false,
+      followId: null,
       catchup: null,
       ready: true,
       phase: "live",

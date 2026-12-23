@@ -227,4 +227,37 @@ describe("sim store worker wiring", () => {
     s.getState().tourTo(8);
     expect(s.getState().followId).toBeNull();
   });
+
+  it("drops the autosave-off warning once a replacement world is being saved", async () => {
+    const { store, worker } = await boot();
+    const s = store.useSimStore;
+    emit(worker, { t: "persistError", reason: "unreadable", kind: "storage" });
+    emit(worker, { t: "persistRecovered" });
+    expect(s.getState().persistError).toBeNull();
+  });
+
+  it("ends the tour with the world it was showing", async () => {
+    const { store, worker } = await boot();
+    const s = store.useSimStore;
+    s.getState().setTouring(true);
+    s.getState().tourTo(7);
+    s.getState().reinit();
+    expect(s.getState().touring).toBe(false);
+
+    s.getState().setTouring(true);
+    s.getState().tourTo(7);
+    emit(worker, { t: "fault", reason: "boom" });
+    expect(s.getState().touring).toBe(false);
+    expect(s.getState().followId).toBeNull();
+  });
+
+  it("forgets that a bloodline died out when another world begins", async () => {
+    const { store, worker } = await boot();
+    const s = store.useSimStore;
+    emit(worker, { t: "world", gen: 1, origin: origin(1), tunables: {} });
+    emit(worker, { t: "located", lineage: 4, id: null });
+    expect(s.getState().lineageGone).toBe(4);
+    emit(worker, { t: "world", gen: 2, origin: origin(1), tunables: {} });
+    expect(s.getState().lineageGone).toBeNull();
+  });
 });

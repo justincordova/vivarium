@@ -266,6 +266,8 @@ export function SimCanvas(): React.ReactElement {
   const press = useRef<{ moved: number; t: number; click: boolean } | null>(null);
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
+    // Only a plain press uses the tool; a right-click (ctrl-click on a Mac) must not.
+    if (e.button !== 0 || e.ctrlKey) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {

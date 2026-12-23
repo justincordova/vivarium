@@ -395,6 +395,7 @@ function OnboardingCaptions(): React.ReactElement | null {
   // should get out of the way. This also makes the fade robust to background-tab timer
   // throttling: engagement, not just elapsed time, ends the onboarding.
   const inspected = useSimStore((s) => s.inspected);
+  const touring = useSimStore((s) => s.touring);
   useEffect(() => {
     if (!isFirst) return;
     // Mark visited now that we've committed to showing the intro. Idempotent, so a
@@ -410,8 +411,8 @@ function OnboardingCaptions(): React.ReactElement | null {
     };
   }, [isFirst]);
   useEffect(() => {
-    if (inspected !== null) setPhase(0);
-  }, [inspected]);
+    if (inspected !== null || touring) setPhase(0);
+  }, [inspected, touring]);
   // The report modal owns the screen; don't overlap captions with it.
   if (phase === 0 || report !== null) return null;
   const young = tick < SETTLED_TICK;
