@@ -34,6 +34,7 @@ import {
 import * as fm from "./fmath";
 import { crossover, expressedDistance, expressTrait, mutate, plantSeed } from "./genetics";
 import { pushEvent, registerLineage } from "./history";
+import { arriveHunters } from "./place";
 import { localDensity, SpatialHash, type SpatialPoint } from "./spatial";
 import { growthMultiplier, moveCostMultiplier } from "./terrain";
 import {
@@ -211,9 +212,16 @@ function findById<T extends { id: number }>(
 
 // ── Sense: build a RuleContext for one creature from the snapshot ────────────
 
-function classifyFood(self: Creature, other: Creature): boolean {
-  // Carnivore-leaning creatures perceive weaker living agents as food (huntable).
-  return expressTrait(self.genome.diet) > 0.5 && expressTrait(other.genome.diet) >= 0;
+function classifyFood(self: Creature, other: Creature, t: Config["tunables"]): boolean {
+  // Carnivore-leaning creatures perceive living agents as food, bar other hunters and
+  // those they are too likely to lose to. Neither may hide easier prey behind it. The
+  // shelter just past 0.5 is load-bearing: letting hunters eat omnivores too emptied a
+  // world of grazers (docs/findings/carnivore-niche.md).
+  return (
+    expressTrait(self.genome.diet) > 0.5 &&
+    expressTrait(other.genome.diet) <= 0.5 &&
+    attackPower(self) >= t.ATTACK_MIN_ODDS * defenseScale(other)
+  );
 }
 function isThreat(self: Creature, other: Creature, t: Config["tunables"]): boolean {
   // Require the other to be *substantially* stronger (a margin) before it registers
@@ -268,6 +276,10 @@ function senseContext(
   const nearest = (predicate: (o: Creature) => boolean, allowPlants: boolean): Percept | null => {
     let best: Creature | Plant | Corpse | null = null;
     let bestD = Number.POSITIVE_INFINITY;
+    // What "nearest" ranks by: distance, or for food distance over how much of it this
+    // diet digests, so a meat-eater is not led past carrion by the closer grass.
+    let bestCost = Number.POSITIVE_INFINITY;
+    const diet = expressTrait(self.genome.diet);
     let bestIsAgent = false;
     for (let i = 0; i < creatureNeighbors.length; i++) {
       const o = snap.byId.get(creatureNeighbors[i] as number);
@@ -275,21 +287,25 @@ function senseContext(
       const d = dist(self.x, self.y, o.x, o.y);
       if (d > senseRadius) continue;
       if (!predicate(o)) continue;
-      if (d < bestD || (d === bestD && best !== null && o.id < best.id)) {
+      const cost = allowPlants ? d / diet : d;
+      if (cost < bestCost || (cost === bestCost && best !== null && o.id < best.id)) {
         best = o;
+        bestCost = cost;
         bestD = d;
         bestIsAgent = true;
       }
     }
     // Plants (for food only) — bounded query over the plant hash.
-    if (allowPlants && expressTrait(self.genome.diet) < 1) {
+    if (allowPlants && diet < 1) {
       const plantNeighbors = snap.plantHash.pointsWithin(self.x, self.y, senseRadius);
       for (let i = 0; i < plantNeighbors.length; i++) {
         const p = plantNeighbors[i] as Plant;
         const d = dist(self.x, self.y, p.x, p.y);
         if (d > senseRadius) continue;
-        if (d < bestD || (d === bestD && best !== null && p.id < best.id)) {
+        const cost = d / (1 - diet);
+        if (cost < bestCost || (cost === bestCost && best !== null && p.id < best.id)) {
           best = p;
+          bestCost = cost;
           bestD = d;
           bestIsAgent = false;
         }
@@ -300,14 +316,16 @@ function senseContext(
     // a successful kill pays the killer NOTHING: 100% of the prey's energy routes
     // corpse→fertility→plants. A meat-eater (`diet > 0`) must be able to sense carrion,
     // exactly as a plant-eater (`diet < 1`) senses plants above.
-    if (allowPlants && expressTrait(self.genome.diet) > 0) {
+    if (allowPlants && diet > 0) {
       const corpseNeighbors = snap.corpseHash.pointsWithin(self.x, self.y, senseRadius);
       for (let i = 0; i < corpseNeighbors.length; i++) {
         const co = corpseNeighbors[i] as Corpse;
         const d = dist(self.x, self.y, co.x, co.y);
         if (d > senseRadius) continue;
-        if (d < bestD || (d === bestD && best !== null && co.id < best.id)) {
+        const cost = d / diet;
+        if (cost < bestCost || (cost === bestCost && best !== null && co.id < best.id)) {
           best = co;
+          bestCost = cost;
           bestD = d;
           bestIsAgent = false;
         }
@@ -323,8 +341,8 @@ function senseContext(
   };
 
   const mateScarce = world.creatures.length < t.ALLEE_POP_THRESHOLD;
-  const food = nearest((o) => classifyFood(self, o), true);
-  const prey = nearest((o) => classifyFood(self, o), false);
+  const food = nearest((o) => classifyFood(self, o, t), true);
+  const prey = nearest((o) => classifyFood(self, o, t), false);
   const threat = nearest((o) => isThreat(self, o, t), false);
   const mate = nearest((o) => isMate(self, o, t, mateScarce), false);
 
@@ -637,6 +655,9 @@ export function tick(world: World): void {
   // 4.2 Removals in ascending-id order (with the Allee low-density starvation rescue).
   resolveRemovals(world, reservoir, t);
 
+  // 4.2b Hunters may wander into a world that has none.
+  arriveHunters(world);
+
   // 4.3 Plant updates in ascending plant-id order.
   resolvePlants(world, reservoir);
 
@@ -821,7 +842,7 @@ function applyCreature(
     tryEat(world, c, plan.foodId, t, snap);
   }
 
-  // Attack: contest against the nearest prey if in reach and stronger. Not `foodId`: a
+  // Attack: contest against the nearest prey if in reach. Not `foodId`: a
   // plant is nearly always closer than the prey, and would leave the strike with no target.
   if (plan.intents.attack && plan.preyId !== null) {
     tryAttack(world, c, plan.preyId, byId, reservoir, t);
@@ -959,7 +980,6 @@ function tryAttack(
 
   const power = attackPower(attacker);
   const resist = defenseScale(target);
-  if (power < resist) return; // not the stronger party — don't initiate
 
   // Attack cost → reservoir (a failed attack is not free).
   transferUpTo(fieldCompartment(attacker, "energy"), reservoir, toQuantum(2));
@@ -978,7 +998,18 @@ function tryAttack(
     // Attacker wins: deal damage (may be lethal → corpse path at removals). `power` is a
     // unitless contest strength (it sets `pWin` above); `ATTACK_DAMAGE_COEF` converts it
     // into health units — see the constant for why the two must not be the same number.
-    target.health -= toQuantum(power * t.ATTACK_DAMAGE_COEF);
+    const damage = toQuantum(power * t.ATTACK_DAMAGE_COEF);
+    target.health -= damage;
+    // The bite is a meal: the share of the prey's body it tore off, as far as this diet
+    // digests it. Paid only at the kill, a hunt starves newborn hunters before it ends.
+    const torn = Math.min(1, damage / maxHealth(target, t));
+    const digested =
+      expressTrait(attacker.genome.diet) * expressTrait(attacker.genome.digestionEfficiency);
+    transferUpTo(
+      fieldCompartment(target, "energy"),
+      fieldCompartment(attacker, "energy"),
+      toQuantum(target.energy * torn * digested),
+    );
     if (target.health < 0) target.health = 0;
     if (target.health === 0) {
       // Position rides along so the renderer can flash where the kill happened; by the

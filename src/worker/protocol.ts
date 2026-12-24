@@ -229,6 +229,8 @@ export interface Notables {
   eldest: Notable | null;
   /** Null until some living creature has a living child. */
   prolific: Notable | null;
+  /** The best-fed creature living mostly on meat; `value` is how many such there are. */
+  hunter: Notable | null;
 }
 
 /**
@@ -249,7 +251,7 @@ export interface WorldEvent {
   /** Stable identity for React keys and cross-digest dedupe: `${kind}:${tick}:${lineage}`. */
   key: string;
   tick: number;
-  kind: "silence" | "extinction" | "boom" | "dominant" | "home";
+  kind: "silence" | "extinction" | "boom" | "dominant" | "hunters" | "home";
   /** Founder-lineage-root id, or -1 for world-level events (`silence`). */
   lineage: number;
   /** Lineage hue in 0..360 for the feed's color dot, or -1 when unknown//world-level. */

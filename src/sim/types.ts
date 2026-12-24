@@ -299,7 +299,8 @@ export interface SimEvent {
 export type LineageEvent =
   | { kind: "extinction"; tick: number; lineage: number }
   | { kind: "lineageBoom"; tick: number; lineage: number; factor: number }
-  | { kind: "newDominant"; tick: number; lineage: number };
+  | { kind: "newDominant"; tick: number; lineage: number }
+  | { kind: "hunters"; tick: number; lineage: number };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Downsampled history  (SPEC.md §Lineage — part of the v1 schema from the start)
@@ -382,6 +383,10 @@ export interface Tunables {
   REPRO_SOFT_FRAC: number;
   REPRO_CROWD_LIMIT: number;
   ALLEE_POP_THRESHOLD: number;
+  HUNTER_ARRIVAL_INTERVAL: number;
+  HUNTER_PACK: number;
+  HUNTER_MIN_PREY: number;
+  HUNTER_ENERGY: number;
   // gated-action thresholds
   EAT_THRESHOLD: number;
   DRINK_THRESHOLD: number;
@@ -431,6 +436,7 @@ export interface Tunables {
   K_SPEED: number;
   K_ANGLE: number;
   ATTACK_DAMAGE_COEF: number;
+  ATTACK_MIN_ODDS: number;
   // scent
   EMIT_INTENSITY: number;
   // Phase 1 — world-health metrics (read by stats.ts only, never by tick()).

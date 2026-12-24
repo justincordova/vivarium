@@ -97,6 +97,8 @@ export function narrate(e: WorldEvent): string {
         return `${who} is thriving — ${e.factor.toFixed(1)}× in a short while.`;
       case "dominant":
         return `${who} now outnumbers every other.`;
+      case "hunters":
+        return `hunters wandered in from the edge of the world and founded ${who}.`;
       case "home":
         return e.place ? `${who} built a home in ${e.place}.` : `${who} built a home.`;
     }

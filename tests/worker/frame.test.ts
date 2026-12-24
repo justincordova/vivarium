@@ -322,7 +322,18 @@ describe("buildNotables", () => {
     for (const c of world.creatures) c.parentId = null;
     expect(buildNotables(world).prolific).toBeNull();
     world.creatures = [];
-    expect(buildNotables(world)).toEqual({ eldest: null, prolific: null });
+    expect(buildNotables(world)).toEqual({ eldest: null, prolific: null, hunter: null });
+  });
+
+  it("counts the meat-eaters and names the best fed", () => {
+    const world = createWorld(1, makeConfig({}));
+    for (const c of world.creatures) c.genome.diet = [0.1, 0.1];
+    expect(buildNotables(world).hunter).toBeNull();
+    const [a, b] = world.creatures as [Creature, Creature];
+    a.genome.diet = [0.9, 0.9];
+    b.genome.diet = [0.9, 0.9];
+    b.energy = a.energy + 1;
+    expect(buildNotables(world).hunter).toMatchObject({ id: b.id, value: 2 });
   });
 });
 

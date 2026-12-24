@@ -673,7 +673,11 @@ about each other. All "nearest" queries run over the spatial hash within
   `meatYield(diet) × digestionEfficiency > 0`. Because `digestionEfficiency` is
   clamped strictly positive, this reduces to `typeYield(diet) > 0`, so a pure
   carnivore does not perceive plants as food, and vice versa. The sensor and the
-  `eat` action use this identical predicate.
+  `eat` action use this identical predicate. For living prey two rules narrow it (v1.6.0):
+  only a hunter (`diet > 0.5`) sees creatures as prey, never another hunter, and only
+  those it has a fair chance against (`attack power ≥ ATTACK_MIN_ODDS × defensive scale`,
+  the scales of *Threat* below). "Nearest" food is the lowest *distance ÷ how much of it
+  this diet digests*, so grass at its feet does not lead a hunter away from carrion.
 - **Threat** = any *living agent* within radius whose attack power
   (`aggression × size`) exceeds this creature's own defensive scale
   (`armor × size`, floored at `size`) — i.e. something that would probably win a
@@ -702,7 +706,7 @@ independently.
 | 1 | accelerate | signed scalar | forward/brake; rest = accelerate ≈ 0 (no separate rest output) |
 | 2 | eat | gated | consume nearest food (plant or corpse) in reach if diet permits |
 | 3 | drink | gated | restore hydration from local water field |
-| 4 | attack | gated | initiate combat with the nearest prey, if in reach (see Contests); a closer plant does not hide it (since v1.5.0) |
+| 4 | attack | gated | initiate combat with the nearest prey, if in reach (see Contests); a closer plant (since v1.5.0) or a stronger creature (since v1.6.0) does not hide it |
 | 5 | mate | gated | attempt reproduction with nearest compatible mate in reach |
 | 6 | emit scent | intensity | write into the scent field at own position |
 | 7 | nest | gated | build or reinforce a nest for its bloodline at own position (Phase 7; `NEST_THRESHOLD`) |
@@ -1109,9 +1113,11 @@ When a creature fires `attack` on a target in reach:
    `P(attacker wins) = power / (power + resistance)`, drawn from the `resolve`
    sub-stream.
 3. **On attacker win.** The attacker deals damage to the target (may be lethal →
-   target removed via corpse path). The attacker gains energy only by
-   subsequently `eat`-ing the corpse — the kill itself does not teleport energy,
-   keeping the books closed and rewarding actual feeding.
+   target removed via corpse path). **Each landed hit is also a bite** (v1.6.0): the
+   attacker takes the share of the target's energy it tore off,
+   `damage / maxHealth × diet × digestionEfficiency`, as a direct transfer between the
+   two, so the books stay closed. The rest is left in the corpse for whoever `eat`s it.
+   When hunts paid only through the corpse, young hunters starved before their first kill.
 4. **On defender win / toxicity.** The attacker takes counter-damage scaled by
    the defender's `toxicity` and `armor`; both pay their action costs.
 
@@ -1119,6 +1125,19 @@ All contest *outcome* draws (escape, attacker-wins) come from the seeded `resolv
 sub-stream; the *order* in which contests are processed is the seeded
 `resolve-shuffle` order (see RNG Discipline). The two streams are independent, so
 adding a contest draw never perturbs the processing order.
+
+### Hunters arrive from outside (v1.6.0)
+
+A world of about a hundred creatures can carry only a handful of hunters, and chance alone
+eventually ends a line that small. Nothing in a world of grazers leads back to one. So
+every `HUNTER_ARRIVAL_INTERVAL` ticks, a world with no hunter left and at least
+`HUNTER_MIN_PREY` creatures is joined by a pack of `HUNTER_PACK` at a random edge. They
+have the brain of the nearest resident, so they can breed with the locals, and a hunter's
+body; their energy comes from the solar reservoir and their water from the ground. The
+chronicle reports it. After that they get no help: they live by what they catch.
+
+This is the one scripted event in the ecosystem. Setting the interval to 0 turns it off,
+and the experiments behind it are in `docs/findings/carnivore-niche.md`.
 
 ---
 
@@ -1501,7 +1520,7 @@ efficiently.
   eldest living member of that bloodline and spotlight it: every creature outside the
   line is dimmed (the frame carries each creature's lineage root) until Esc or a world
   swap clears it. The HUD's **notables** (eldest creature, biggest living family,
-  biggest bloodline — carried on the stats cadence) are the same kind of shortcut, so
+  biggest bloodline, best-fed hunter — carried on the stats cadence) are the same kind of shortcut, so
   there is always something to follow without hunting for it. Hue names repeat across
   dozens of bloodlines, so each also wears a family name hashed from its root id ("the
   amber Vessa bloodline") — stable across views and sessions, never stored. The HUD also

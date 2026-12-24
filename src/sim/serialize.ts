@@ -519,6 +519,9 @@ function deActionWindow(saved: number[] | undefined): Float32Array {
 /** Past defaults of `MAX_OFFLINE_TICKS` (see constants.ts for each derivation). */
 const RETIRED_OFFLINE_CAPS: readonly number[] = [3600, 1000, 550, 3000];
 
+/** The past default of `ATTACK_DAMAGE_COEF`, under which no hunter could make a living. */
+const RETIRED_ATTACK_DAMAGE = 2;
+
 function reconcileTunables(loaded: Tunables | undefined): Tunables {
   const defaults = makeDefaultConfig().tunables;
   const out: Tunables = { ...defaults };
@@ -548,6 +551,11 @@ function reconcileTunables(loaded: Tunables | undefined): Tunables {
   // value is left alone.
   if (RETIRED_OFFLINE_CAPS.includes(out.MAX_OFFLINE_TICKS)) {
     out.MAX_OFFLINE_TICKS = defaults.MAX_OFFLINE_TICKS;
+  }
+  // Same for the bite: a world saved under an old default would keep receiving hunters
+  // (their arrival is new, so it takes today's value) that starve in front of prey.
+  if (out.ATTACK_DAMAGE_COEF === RETIRED_ATTACK_DAMAGE) {
+    out.ATTACK_DAMAGE_COEF = defaults.ATTACK_DAMAGE_COEF;
   }
   // Finite is not legal: a hand-edited `.viv` with `HEAL_COST: -5` would otherwise
   // load cleanly and throw from `transfer` on the first heal.

@@ -65,6 +65,9 @@ const OVERRIDES: Readonly<Partial<Record<keyof Tunables, TunableBounds>>> = {
   REPRO_SOFT_FRAC: FRACTION,
   REPRO_CROWD_LIMIT: POSITIVE_INT,
   ALLEE_POP_THRESHOLD: COUNT,
+  HUNTER_ARRIVAL_INTERVAL: COUNT,
+  HUNTER_PACK: { min: 0, max: 100, integer: true },
+  HUNTER_MIN_PREY: POSITIVE_INT,
   NEST_CAP: COUNT,
   TARGET_COMMIT_TICKS: COUNT,
   // gated actions

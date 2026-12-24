@@ -4,7 +4,8 @@ A persistent evolutionary ecosystem that runs entirely in your browser. Creature
 evolved neural brains live, eat, drink, fight, build nests, breed and speciate on a
 generated landscape of rivers, grassland, forest and rock. Nothing about their behavior
 is scripted: hunting, herding, nesting and niche-splitting emerge from selection or not
-at all.
+at all. The world gets one nudge from outside: when its last hunter dies, a small new pack
+may wander in from the edge.
 
 Close the tab and the world waits for you. When you come back it has run on for a while,
 and a short report tells you which bloodlines rose and fell while you were gone. The
@@ -15,15 +16,14 @@ landing page says how long ago you left and how far the world had got.
 - **Watch.** Pan, zoom and pinch the world. Click a creature to open its card, which stays
   live until the creature dies and shows its living family; one tap highlights its whole
   bloodline. Follow it with the camera, or jump straight to the world's notables: its
-  eldest creature, biggest family and biggest bloodline. Or start the **tour** (`t`) and let
+  eldest creature, biggest family, biggest bloodline and best-fed hunter. Or start the **tour** (`t`) and let
   the camera visit them for you.
 - **Read the chronicle.** The event feed narrates booms, collapses, new homes and
   extinctions in plain language, and every bloodline has its own family name. Click an
   entry to find and follow a living member of that bloodline; the rest of the world dims
   so the whole line stands out. The HUD keeps the calendar: day, season and night.
-- **Intervene.** Spawn, clone, delete, edit genes, move water (drought and
-  flood), and change world
-  settings such as mutation rate or plant growth. In **terrarium mode** those powers cost
+- **Intervene.** Spawn, clone, delete, edit genes, move water (drought and flood), and
+  change world settings such as mutation rate or plant growth. In **terrarium mode** those powers cost
   influence, which refills slowly.
 - **Experiment.** The **laboratory** forks the live world, changes one setting on one
   branch, runs both from the same snapshot and compares population, diversity and

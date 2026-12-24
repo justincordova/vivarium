@@ -323,6 +323,16 @@ describe("serialize — stale tunables in an old blob", () => {
     expect(Object.keys(loaded).length).toBe(Object.keys(base).length);
   });
 
+  it("moves the retired bite damage to today's, keeping a chosen value", () => {
+    const blob = JSON.parse(JSON.stringify(serialize(createWorld(1, makeConfig({})))));
+    blob.config.tunables.ATTACK_DAMAGE_COEF = 2;
+    expect(deserialize(blob).config.tunables.ATTACK_DAMAGE_COEF).toBe(
+      makeConfig({}).tunables.ATTACK_DAMAGE_COEF,
+    );
+    blob.config.tunables.ATTACK_DAMAGE_COEF = 3;
+    expect(deserialize(blob).config.tunables.ATTACK_DAMAGE_COEF).toBe(3);
+  });
+
   // The offline cap is a performance bound each save snapshots at its default; an old
   // save must not keep a cap derived for a tick that has since got faster.
   it("moves a retired offline-catch-up default to today's, keeping a chosen value", () => {

@@ -183,7 +183,7 @@ function run(seed: number, overrides: ConfigOverrides, a: Args): Outcome {
         else if (e.event.startsWith("birth:")) births++;
         else if (e.event === "extinct") extinctions++;
       }
-      lastCounted = world.tick;
+      lastCounted = world.tick - 1; // events carry the tick they fired in
       if (world.tick >= a.warmup) series.push(world.creatures.length);
     }
     if (world.creatures.length === 0) break;

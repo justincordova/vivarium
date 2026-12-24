@@ -73,7 +73,11 @@ function fmt(n: number, d = 3): string {
 }
 
 function run(seed: number, a: Args): void {
-  const world = createWorld(seed, makeConfig({}));
+  const world = createWorld(
+    seed,
+    // No arrivals: this measures whether hunters last on their own.
+    makeConfig({ tunables: { HUNTER_ARRIVAL_INTERVAL: 0 } }),
+  );
   recordHistory(world);
 
   process.stdout.write(`\n## seed ${seed}\n`);
@@ -104,7 +108,7 @@ function run(seed: number, a: Args): void {
         if (e.tick <= lastCounted) break;
         if (e.event.startsWith("kill:")) kills++;
       }
-      lastCounted = world.tick;
+      lastCounted = world.tick - 1; // events carry the tick they fired in
     }
     if (world.tick % a.every === 0) sample();
     if (world.creatures.length === 0) break;

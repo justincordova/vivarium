@@ -383,6 +383,15 @@ export const REPRO_CROWD_LIMIT = 8;
  * (tunable) */
 export const ALLEE_POP_THRESHOLD = 40;
 
+/** How often, in ticks, a world with no hunters may be joined by a pack; 0 = never. (tunable) */
+export const HUNTER_ARRIVAL_INTERVAL = 500;
+/** Animals in an arriving pack. (tunable) */
+export const HUNTER_PACK = 4;
+/** Fewest creatures a world must hold before hunters arrive to live on them. (tunable) */
+export const HUNTER_MIN_PREY = 60;
+/** Energy each arriving hunter brings, drawn from the reservoir. (tunable) */
+export const HUNTER_ENERGY = 3000;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Gated-action thresholds  (SPEC.md §Actions "Gated actions fire when their
 // output exceeds a threshold")
@@ -533,30 +542,20 @@ export const K_ANGLE = 1.0;
  * for nothing, and selection deleted the niche within ~2000 ticks (measured: carnivore
  * fraction 0.167 → 0.025).
  *
- * 2.0 puts a founder kill at ~8 landed hits instead of 17 — enough that hunting can pay,
- * while a chase stays visible rather than an instant delete. Deliberately a separate
+ * 4.0 puts a founder kill at ~4 landed hits, and each hit feeds the attacker in proportion
+ * to the wound (`tryAttack`), so a hunt pays before the kill. Deliberately a separate
  * coefficient rather than a bigger `aggression` range: scaling `attackPower` itself would
  * also move `pWin` and `isThreat`, changing who *initiates* and who *flees*, not just how
- * hard a landed hit lands.
- *
- * **Why 2.0 and not 4.0, which measured better.** 4.0 yields ~3× the predation (43 kills
- * by tick 14k against 14 at 2.0, and 2 unfixed) and is closer to the right physics. It is
- * held back by `gate.test.ts`, whose `cv > 0.02` assertion it fails. That gate world is
- * pinned at its cap in *every* variant — mean 119 of a 120 cap — so its CV is noise around
- * a flat line, and the unfixed baseline passes by a hair:
- *
- *   coef 1.0 (unfixed): mean 118.7  cv 0.0279  min 95   kills 0   ← passes on 0.0079 margin
- *   coef 2.0:           mean 118.5  cv 0.0358  min 88   kills 2   ← improves the metric
- *   coef 4.0:           mean 119.3  cv 0.0131  min 110  kills 4   ← fails
- *
- * So the assertion is not measuring "oscillates vs flat"; it is measuring how much noise a
- * saturated population happens to have, and more predation regulates that noise away. That
- * gate needs replacing (`docs/findings/carnivore-niche.md`) — but rewriting a phase exit
- * criterion to admit one's own change is how Phase 6 rotted, so 2.0 ships: a real
- * improvement that also improves the gate's own metric, leaving 4.0 for a deliberate
- * decision about the gate. (tunable)
+ * hard a landed hit lands. (tunable)
  */
-export const ATTACK_DAMAGE_COEF = 2.0;
+export const ATTACK_DAMAGE_COEF = 4.0;
+
+/**
+ * A hunter leaves alone anything it outmatches by less than this: prey counts only when
+ * `attackPower >= ATTACK_MIN_ODDS × defenseScale`. At 0.5 the worst fight it picks is one
+ * it wins a third of the time. (tunable)
+ */
+export const ATTACK_MIN_ODDS = 0.5;
 
 // ── Terrarium mode — the stewardship budget (SPEC §Terrarium) ──────
 //

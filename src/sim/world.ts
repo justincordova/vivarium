@@ -176,6 +176,9 @@ function makeBrainTemplate(
   return template;
 }
 
+/** The body a hunter starts with: bigger, faster and fiercer than the grazers it lives on. */
+export const HUNTER_BODY = { size: 5, speed: 5, diet: 0.9, aggression: 4 } as const;
+
 /** Build a founder genome: a lightly-jittered copy of the shared brain template. */
 function makeFounderGenome(spawn: RNG, template: BrainTemplate, carnivore: boolean): Genome {
   const jitter = (base: number, gene: TraitGene): Allele => {
@@ -210,14 +213,14 @@ function makeFounderGenome(spawn: RNG, template: BrainTemplate, carnivore: boole
   const seedGene = (gene: TraitGene, base: number): void => {
     g[gene] = jitter(base, gene);
   };
-  seedGene("size", carnivore ? 5 : 3);
-  seedGene("speed", carnivore ? 5 : 4);
+  seedGene("size", carnivore ? HUNTER_BODY.size : 3);
+  seedGene("speed", carnivore ? HUNTER_BODY.speed : 4);
   seedGene("metabolism", 1);
   // A minority of founders are carnivores (high diet + aggression) so predator–prey
   // dynamics exist from tick 0 and the ecosystem loop includes real kills; the rest
   // are herbivores. Both evolve freely from here.
-  seedGene("diet", carnivore ? 0.9 : 0.1);
-  seedGene("aggression", carnivore ? 4 : 1);
+  seedGene("diet", carnivore ? HUNTER_BODY.diet : 0.1);
+  seedGene("aggression", carnivore ? HUNTER_BODY.aggression : 1);
   seedGene("senseRadius", FOUNDER_SENSE_RADIUS);
   seedGene("matingThreshold", 140); // fed enough to mate (throttles breeding)
   seedGene("offspringInvestment", 90); // costly but lets survivors rebuild after a trough

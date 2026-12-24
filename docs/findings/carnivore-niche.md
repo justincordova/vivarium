@@ -154,3 +154,52 @@ body-relative senses of v1.5.0:
 Meat-eaters lasted longer on seed 1 (3.6% of creatures at 10,000–20,000 ticks, against
 none) and were gone by 40,000. The food-choice change was not shipped: a few early kills
 did not justify the deeper dip. The missing prerequisite above still stands.
+
+---
+
+## Update, 2026-12-24 (v1.6.0) — hunting pays
+
+The attack funnel this document asked for, on seeds 1–4, found two blockers. Neither was
+reach or intent: hunters saw prey on most ticks and struck whenever it was in reach.
+
+1. **Most strikes were refused.** `tryAttack` returned early when the target's defence beat
+   the attacker's power, a rule SPEC never described. 85–100% of targets were that strong.
+2. **A hunt paid nothing until the kill.** Young hunters starved in front of prey they were
+   winning against.
+
+What each step did (6,000–10,000 ticks; each builds on the one before):
+
+| Step | Result |
+|---|---|
+| Skip prey that is too strong | Beatable prey soon runs out; hunters vanish |
+| Fair odds instead (`ATTACK_MIN_ODDS`), food ranked by distance ÷ digestibility | 5–10× more fights; hunters still vanish |
+| …and damage 4, looser odds, diet² specialization, or diet in genetic distance | Same end. (a) and (b) above, retried, still do not help |
+| **Each landed bite feeds the attacker** | Seed 1 sustains hunters; seeds 2 and 3 lose them in the founder crash |
+| Founder hunters start with a large reserve | Helps, then packs under ten die out by chance |
+| **A pack arrives when a world has no hunter** | Hunters present in all four worlds |
+
+Damage went to 4.0 with this. The worry about `gate.test.ts` above was about the CV of a
+world pinned at its cap; the gate's assertion is unchanged.
+
+**Tried and rejected: hunters that also eat omnivores.** Hunters ignore every creature
+with diet above 0.5, so 0.51 is a shelter from attack, and seed 1 fills with grazing
+omnivores: 98 of 112 creatures count as hunters, 24 with diet above 0.7. Making prey of
+anything 0.2 less carnivorous than the hunter fixed that, and by tick 20,000 seed 1 had no
+grazer left: 39 carnivores, fed by the low-population rescue. The shelter is what
+keeps hunters from eating their world empty. The cost is that "hunter" covers omnivores.
+
+**Shipped version, 60,000 ticks** (seed 4 stopped at 55,000). Population is the lowest and
+highest 5,000-tick average; v1.5.0 managed 1 kill across all four seeds:
+
+| Seed | Population | Lowest point | Kills | How it ends |
+|---|---|---|---|---|
+| 1 | 62–118 | 39 | 1,025 | Hunters, omnivores and grazers together throughout |
+| 2 | 44–118 | 33 | 342 | A hunter boom at 30,000 ends with nearly all omnivores and no kills after 35,000 |
+| 3 | 55–114 | 36 | 331 | A few hunters, dying out and arriving again |
+| 4 | 67–117 | 37 | 382 | Hunters and grazers trade places |
+
+Seed 2 is the known gap: omnivores count as hunters, so they also stop a new pack from
+arriving. Counting only diets above, say, 0.7 for arrival is the next thing to try.
+
+Arrival is a scripted nudge, the only one in the ecosystem. `HUNTER_ARRIVAL_INTERVAL = 0`
+turns it off, and `scripts/measure-trophic.ts` does so, to measure hunters on their own.

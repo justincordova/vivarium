@@ -29,6 +29,7 @@ describe("tourStops", () => {
     const stops = tourStops(world, {
       eldest: { id: 2, lineage: 20, value: 400 },
       prolific: { id: 99, lineage: 1, value: 4 },
+      hunter: null,
     });
     expect(stops.map((s) => s.id)).toEqual([2, 1, 2, 2, 3]);
     expect(stops[0]?.lineage).toBe(20);

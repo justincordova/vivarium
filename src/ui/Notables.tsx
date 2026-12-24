@@ -1,7 +1,8 @@
 /**
- * Notables.tsx — three shortcuts into the world's standout lives: the eldest creature,
- * the biggest living family, and the biggest bloodline. Clicking one follows it, so a
- * newcomer always has somewhere interesting to look without hunting for it.
+ * Notables.tsx — shortcuts into the world's standout lives: the eldest creature, the
+ * biggest living family, the best-fed hunter, and the biggest bloodline. Clicking one
+ * follows it, so a newcomer always has somewhere interesting to look without hunting for
+ * it.
  */
 
 import { useSimStore } from "@store/useSimStore";
@@ -66,7 +67,7 @@ export function Notables(): React.ReactElement | null {
   const spotlight = useSimStore((s) => s.spotlight);
   const clearSpotlight = useSimStore((s) => s.clearSpotlight);
   if (stats === null) return null;
-  const { eldest, prolific } = stats.notables;
+  const { eldest, prolific, hunter } = stats.notables;
   const bloodline = biggestBloodline(stats.population);
   if (eldest === null && prolific === null && bloodline === null && spotlight === null) {
     return null;
@@ -99,6 +100,15 @@ export function Notables(): React.ReactElement | null {
             detail={`${prolific.value} ${prolific.value === 1 ? "child" : "children"}`}
             title="Follow the creature with the most living children"
             onClick={() => follow(prolific.id)}
+          />
+        )}
+        {hunter !== null && (
+          <Row
+            label="meat-eaters"
+            hue={lineageHue(hunter.lineage)}
+            detail={`${hunter.value} alive`}
+            title="Follow the best-fed of the creatures that digest meat better than plants"
+            onClick={() => follow(hunter.id)}
           />
         )}
         {bloodline !== null && (

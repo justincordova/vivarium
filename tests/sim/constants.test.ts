@@ -123,6 +123,10 @@ describe("constants — presence check (every name a later Phase 0 task referenc
       "REPRO_SOFT_FRAC",
       "REPRO_CROWD_LIMIT",
       "ALLEE_POP_THRESHOLD",
+      "HUNTER_ARRIVAL_INTERVAL",
+      "HUNTER_PACK",
+      "HUNTER_MIN_PREY",
+      "HUNTER_ENERGY",
       // gated-action thresholds
       "EAT_THRESHOLD",
       "DRINK_THRESHOLD",
@@ -154,6 +158,7 @@ describe("constants — presence check (every name a later Phase 0 task referenc
       "K_SPEED",
       "K_ANGLE",
       "ATTACK_DAMAGE_COEF",
+      "ATTACK_MIN_ODDS",
       // scent
       "EMIT_INTENSITY",
       // Phase 1 — world-health metrics

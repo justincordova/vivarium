@@ -14,17 +14,9 @@
  */
 
 import { arrowCount } from "@sim/brain";
-import * as C from "@sim/constants";
-import {
-  type Compartment,
-  cellCompartment,
-  fieldCompartment,
-  transfer,
-  transferUpTo,
-} from "@sim/energy";
+import { cellCompartment, fieldCompartment, transfer, transferUpTo } from "@sim/energy";
 import { TRAIT_GENES, TRAIT_RANGE, type TraitGene } from "@sim/genetics";
-import { registerLineage } from "@sim/history";
-import { maxHealth } from "@sim/tick";
+import { placeCreature } from "@sim/place";
 import { clampTunable } from "@sim/tunables";
 import type { Allele, Corpse, Creature, Genome, Tunables, World } from "@sim/types";
 import { seedBrainWiring } from "@sim/world";
@@ -150,7 +142,11 @@ export function applySpawn(world: World, spec: SpawnSpec): number {
   const x = clamp(spec.x, 0, world.config.worldWidth);
   const y = clamp(spec.y, 0, world.config.worldHeight);
   const genome = genomeFromSpec(spec, nearestCreature(world, x, y), world.config.hidden);
-  return place(world, { x, y, genome, energy: spec.energy, hydration: spec.hydration }, null);
+  return placeCreature(
+    world,
+    { x, y, genome, energy: spec.energy, hydration: spec.hydration },
+    null,
+  );
 }
 
 /** Endowment of a clone: enough to live on and breed from, as for a spawn. */
@@ -158,28 +154,6 @@ const CLONE_ENERGY = 900;
 const CLONE_HYDRATION = 400;
 /** How far beside its original a clone appears, in world units. */
 const CLONE_OFFSET = 4;
-
-/** How many cells out a newborn's water is gathered from. */
-const WATER_GATHER_RINGS = 8;
-
-/** Fill `into` with up to `want` water from the cell at (x, y), then from ever wider rings
- * around it: one creature's endowment can be more than a dry cell holds. */
-function gatherWater(world: World, x: number, y: number, into: Compartment, want: number): void {
-  const { gridCols: cols, gridRows: rows } = world.config;
-  const home = cellIndexOf(world, x, y);
-  const c0 = home % cols;
-  const r0 = Math.floor(home / cols);
-  let left = want;
-  for (let ring = 0; ring <= WATER_GATHER_RINGS && left > 0; ring++) {
-    for (let r = Math.max(0, r0 - ring); r <= Math.min(rows - 1, r0 + ring); r++) {
-      for (let c = Math.max(0, c0 - ring); c <= Math.min(cols - 1, c0 + ring); c++) {
-        if (Math.max(Math.abs(r - r0), Math.abs(c - c0)) !== ring) continue;
-        left -= transferUpTo(cellCompartment(world.fields.water, r * cols + c), into, left);
-        if (left <= 0) return;
-      }
-    }
-  }
-}
 
 /**
  * Place an exact genetic copy of creature `id` beside it, as its child (so it joins the
@@ -195,50 +169,11 @@ export function applyClone(world: World, id: number): number {
   const x = clamp(source.x + side, 0, world.config.worldWidth);
   const { y } = source;
   const genome = structuredClone(source.genome);
-  return place(world, { x, y, genome, energy: CLONE_ENERGY, hydration: CLONE_HYDRATION }, id);
-}
-
-/** Add a newborn to the world, its endowment transferred in from the reservoir and the
- * water around it. `parentId` null founds a new bloodline. Returns -1, with nothing moved,
- * when it needs water and there is none nearby: it would die on the next tick. */
-function place(
-  world: World,
-  at: { x: number; y: number; genome: Genome; energy: number; hydration: number },
-  parentId: number | null,
-): number {
-  const { x, y, genome } = at;
-  const creature: Creature = {
-    id: -1, // assigned once it is certain to be placed
-    parentId,
-    x,
-    y,
-    heading: 0,
-    vx: 0,
-    vy: 0,
-    energy: 0,
-    hydration: 0,
-    health: 0,
-    age: 0,
-    genome,
-    hidden: new Float32Array(world.config.hidden),
-    ruleState: { mode: "wander", targetId: -1, targetKind: "none", committedTicks: 0 },
-    actionWindow: new Float32Array(C.ACTIONS),
-  };
-  creature.health = maxHealth(creature, world.config.tunables);
-  const water = Math.max(0, Math.round(at.hydration));
-  gatherWater(world, x, y, fieldCompartment(creature, "hydration"), water);
-  if (water > 0 && creature.hydration === 0) return -1;
-  creature.id = world.nextId++;
-  const reservoir = fieldCompartment(world, "solarReservoir");
-  transferUpTo(reservoir, fieldCompartment(creature, "energy"), Math.max(0, Math.round(at.energy)));
-
-  world.creatures.push(creature);
-  world.creatureIds.push(creature.id);
-  // Register it even when it founds its own line, so its descendants inherit that lineage
-  // (a founder-style dynasty) instead of each fragmenting into its own root in the
-  // speciation view (`registerLineage(child, parentId=spawnId)` resolves via this map).
-  registerLineage(world, creature.id, parentId);
-  return creature.id;
+  return placeCreature(
+    world,
+    { x, y, genome, energy: CLONE_ENERGY, hydration: CLONE_HYDRATION },
+    id,
+  );
 }
 
 /**

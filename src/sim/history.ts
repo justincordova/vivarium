@@ -131,7 +131,7 @@ export function recordHistory(world: World): void {
 // ── Typed lineage-event detection (Phase 5A.3) ───────────────────────────────
 
 /** Push a lineage event, keeping `lineageEvents` a bounded ring. */
-function pushLineageEvent(world: World, ev: LineageEvent): void {
+export function pushLineageEvent(world: World, ev: LineageEvent): void {
   world.lineageEvents.push(ev);
   const overflow = world.lineageEvents.length - C.MAX_LINEAGE_EVENTS;
   if (overflow > 0) world.lineageEvents.splice(0, overflow);

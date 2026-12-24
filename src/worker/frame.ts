@@ -549,6 +549,7 @@ export function buildStats(world: World): StatsPayload {
  * The eldest living creature and the one with the most living children (ties go to the
  * lower id, so the pick is stable between digests). Children count only while both
  * parent and child are alive — "most prolific" means the biggest family on screen now.
+ * The hunter is the meat-eater with the most energy, carrying the count of all of them.
  */
 export function buildNotables(world: World): Notables {
   const cs = world.creatures;
@@ -560,10 +561,22 @@ export function buildNotables(world: World): Notables {
   let eldest: Creature | null = null;
   let prolific: Creature | null = null;
   let mostChildren = 0;
+  let hunter: Creature | null = null;
+  let hunters = 0;
   for (let i = 0; i < cs.length; i++) {
     const c = cs[i] as Creature;
     if (eldest === null || c.age > eldest.age || (c.age === eldest.age && c.id < eldest.id)) {
       eldest = c;
+    }
+    if (expressTrait(c.genome.diet) > 0.5) {
+      hunters++;
+      if (
+        hunter === null ||
+        c.energy > hunter.energy ||
+        (c.energy === hunter.energy && c.id < hunter.id)
+      ) {
+        hunter = c;
+      }
     }
     const n = children.get(c.id) ?? 0;
     if (
@@ -582,6 +595,7 @@ export function buildNotables(world: World): Notables {
       prolific === null
         ? null
         : { id: prolific.id, lineage: lineageOf(prolific), value: mostChildren },
+    hunter: hunter === null ? null : { id: hunter.id, lineage: lineageOf(hunter), value: hunters },
   };
 }
 

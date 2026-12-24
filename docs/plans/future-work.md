@@ -108,9 +108,12 @@ so they aren't rediscovered as "new":
   in most runs tested, but not every one; see `docs/findings/late-game-floor.md` for the measurements and remaining levers.
 - **Creatures crowd the edges.** About a third live in the outer 10 units; a wall bounce
   did not help (`docs/findings/edge-crowding.md`).
-- **A stronger neighbour hides weaker prey.** An attack aims at the nearest creature it
-  could eat (`classifyFood`), but `tryAttack` refuses one that is too strong, so a weaker
-  one just behind is never struck. Picking only beatable prey changes every seed, so test it
-  together with the next predation change (`docs/findings/carnivore-niche.md`).
+- **A tab that slept is not caught up.** Offline catch-up runs when the page loads, so a
+  laptop that sleeps with the tab open resumes at the tick it stopped on. Reloading does
+  catch up.
+- **Two tabs saving in the same instant can still race.** The later tab keeps the save
+  (`Autosaver`), but the check and the write are not one step. A Web Lock would close it.
+- **Omnivores can keep hunters away.** Any diet above 0.5 counts as a hunter, so a world
+  of omnivores that never hunt gets no new pack (`docs/findings/carnivore-niche.md`).
 - **Two genes do nothing.** `circadian` and `nightVision` are inherited and mutate, but
   no rule reads them (SPEC §Space & Fields), so the inspector hides them.

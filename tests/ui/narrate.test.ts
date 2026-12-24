@@ -29,7 +29,7 @@ import {
 import type { WorldEvent } from "@worker/protocol";
 import { describe, expect, it } from "vitest";
 
-const ALL_KINDS = ["silence", "extinction", "boom", "dominant", "home"] as const;
+const ALL_KINDS = ["silence", "extinction", "boom", "dominant", "hunters", "home"] as const;
 
 function event(over: Partial<WorldEvent> = {}): WorldEvent {
   return {
