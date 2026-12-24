@@ -37,7 +37,7 @@ import {
   numericTunables,
 } from "./frame";
 import { nextStep } from "./pacing";
-import { Autosaver, idbStore, loadNewest, type Meta } from "./persistence";
+import { Autosaver, idbStore, loadNewest, type Meta, type SaveResult } from "./persistence";
 import type { Command, DeathCause, Event } from "./protocol";
 
 /** How often (in ticks) to emit a `stats` message; frames emit every render step. */
@@ -429,7 +429,8 @@ async function boot(
     post({
       t: "persistError",
       kind: "storage",
-      reason: "storage could not be read — autosave is off so the existing save is not overwritten",
+      reason:
+        "the saved world could not be read, or a newer version made it — autosave is off so it is not overwritten",
     });
   } else {
     autosaver = newAutosaver(loadedMeta);
@@ -513,8 +514,16 @@ function newAutosaver(meta: Meta | null): Autosaver {
   return saver;
 }
 
-function reportSave(saver: Autosaver, result: "saved" | "skipped" | "failed"): void {
-  if (result === "failed") {
+function reportSave(saver: Autosaver, result: SaveResult): void {
+  if (result === "superseded") {
+    autosaveFailing = true; // a later world that saves fine takes the warning down
+    post({
+      t: "persistError",
+      kind: "superseded",
+      reason:
+        "another tab saved a world after this one did, so this tab stopped saving. Reload to continue from the saved world.",
+    });
+  } else if (result === "failed") {
     autosaveFailing = true;
     post({
       t: "persistError",

@@ -78,7 +78,8 @@ function sampleOf(world: World, elapsed: number): LabSample {
 }
 
 function branch(world: World): Branch {
-  return { world, samples: [sampleOf(world, 0)], extinctAt: null };
+  const start = sampleOf(world, 0);
+  return { world, samples: [start], extinctAt: start.population === 0 ? 0 : null };
 }
 
 /**

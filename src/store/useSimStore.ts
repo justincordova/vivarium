@@ -157,7 +157,8 @@ function writeSciencePref(enabled: boolean): void {
 }
 
 /** Which subsystem produced a `persistError`, so the badge can name the right one. */
-export type PersistErrorKind = "autosave" | "import" | "export" | "boot" | "worker" | "storage";
+export type PersistErrorKind =
+  "autosave" | "import" | "export" | "boot" | "worker" | "storage" | "superseded";
 
 /** One-off failures (a bad file, a failed download, a lost frame) that fade on their own;
  * the rest describe an ongoing condition and stay until resolved or dismissed. */
@@ -174,7 +175,7 @@ let standingError: { reason: string; kind: PersistErrorKind } | null = null;
 
 /** Errors that mean the world is not being kept, until a save works again. */
 function isSavingError(kind: PersistErrorKind): boolean {
-  return kind === "autosave" || kind === "storage";
+  return kind === "autosave" || kind === "storage" || kind === "superseded";
 }
 
 function raiseError(reason: string, kind: PersistErrorKind): void {
@@ -927,6 +928,11 @@ export function startWorker(): Worker {
   // so a future worker teardown/re-create never stacks duplicate listeners.
   if (typeof document !== "undefined" && !visibilityBound) {
     visibilityBound = true;
+    // Pasting a share link into this tab only changes the hash, which loads nothing.
+    // Reload so it takes the same entry path (and asks before replacing a save).
+    window.addEventListener("hashchange", () => {
+      if (parseHash(location.hash) !== null) location.reload();
+    });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") send({ t: "save" });
     });

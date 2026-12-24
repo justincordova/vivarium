@@ -111,3 +111,16 @@ describe("verdict", () => {
     expect(control.health.survivalTicks).toBe(2_000);
   });
 });
+
+describe("a fork taken from a dead world", () => {
+  it("is judged as extinct from the start, not as having survived", () => {
+    const blob = snapshot();
+    blob.creatures = [];
+    const lab = createLab(blob, { key: "MUT_GLOBAL", value: 2, horizon: 2_000 });
+    advanceLab(lab, 100);
+    expect(verdict(lab.control, lab.elapsed)).toMatchObject({
+      extinctAt: 0,
+      health: { survivalTicks: 0 },
+    });
+  });
+});

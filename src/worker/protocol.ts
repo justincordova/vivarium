@@ -385,7 +385,11 @@ export type Event =
   | { t: "ready" }
   // `storage` means the saved world could not even be read, so autosave is off for this
   // session (rather than overwrite a save that may still be recoverable).
-  | { t: "persistError"; reason: string; kind?: "autosave" | "import" | "boot" | "storage" }
+  | {
+      t: "persistError";
+      reason: string;
+      kind?: "autosave" | "import" | "boot" | "storage" | "superseded";
+    }
   /** An autosave succeeded after earlier ones failed: the world is being kept again. */
   | { t: "persistRecovered" }
   // The "while you were away" report (Phase 5A.3): posted once after a catch-up that

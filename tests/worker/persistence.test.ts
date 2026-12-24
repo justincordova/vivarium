@@ -343,7 +343,7 @@ describe("Autosaver — in-flight guard + non-throwing", () => {
     };
     const oldSaver = new Autosaver(store, { newest: "a", lastSavedRealTime: 0, savedTick: 0 });
     const pending = oldSaver.save(createWorld(4, makeConfig({})), 1000); // writes slot B, held
-    await Promise.resolve();
+    while (!held) await Promise.resolve();
 
     oldSaver.stop(); // world swap
     const fresh = new Autosaver(store, null);
@@ -352,6 +352,51 @@ describe("Autosaver — in-flight guard + non-throwing", () => {
     (release as unknown as () => void)();
     expect(await pending).toBe("skipped");
     expect((map.get(META_KEY) as Meta).newest).toBe("a");
+  });
+});
+
+describe("Autosaver — two tabs on one save", () => {
+  it("lets the tab that opened the world last keep the save, and stops the other", async () => {
+    const store = memStore();
+    const first = createWorld(4, makeConfig({}));
+    const older = new Autosaver(store, null);
+    expect(await older.save(first, 1000)).toBe("saved");
+
+    const loaded = mustLoad(await loadNewest(store));
+    for (let i = 0; i < 5; i++) tick(loaded.world);
+    const newer = new Autosaver(store, loaded.meta);
+    expect(await newer.save(loaded.world, 2000)).toBe("saved");
+
+    expect(await older.save(first, 3000)).toBe("superseded");
+    expect(await older.save(first, 4000)).toBe("skipped"); // and stays stopped
+    expect(await newer.save(loaded.world, 5000)).toBe("saved");
+    expect(mustLoad(await loadNewest(store)).world.tick).toBe(5);
+  });
+
+  it("claims the save even if the other tab saved while this one was loading", async () => {
+    const store = memStore();
+    const w = createWorld(4, makeConfig({}));
+    const older = new Autosaver(store, null);
+    await older.save(w, 1000);
+    const loaded = mustLoad(await loadNewest(store));
+    await older.save(w, 2000); // during the newer tab's catch-up
+
+    const newer = new Autosaver(store, loaded.meta);
+    expect(await newer.save(loaded.world, 3000)).toBe("saved");
+    expect(newer.currentMeta()?.newest).toBe("a"); // rotated off the slot saved at 2000
+    expect(await older.save(w, 4000)).toBe("superseded");
+  });
+});
+
+describe("loadNewest — a save from a newer build", () => {
+  it("is 'unreadable', never replaced, even when an older slot would load", async () => {
+    const store = memStore();
+    const w = createWorld(4, makeConfig({}));
+    const m1 = await autosave(store, w, null, 1000);
+    await autosave(store, w, m1, 2000);
+    const newest = store.map.get(SLOT_B) as SaveBlob;
+    store.map.set(SLOT_B, { ...newest, version: 9999 });
+    expect(await loadNewest(store)).toEqual({ status: "unreadable" });
   });
 });
 

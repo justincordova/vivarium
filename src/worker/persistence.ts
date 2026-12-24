@@ -18,7 +18,7 @@
  */
 
 import { defaultConfig } from "@sim/config";
-import { deserialize, type SaveBlob, serialize } from "@sim/serialize";
+import { deserialize, SAVE_VERSION, type SaveBlob, serialize } from "@sim/serialize";
 import type { World } from "@sim/types";
 import { get as idbGet, set as idbSet } from "idb-keyval";
 
@@ -80,6 +80,10 @@ export interface Loaded {
 export type LoadResult =
   ({ status: "loaded" } & Loaded) | { status: "absent" } | { status: "unreadable" };
 
+function isFromNewerBuild(blob: SaveBlob | undefined): boolean {
+  return typeof blob?.version === "number" && blob.version > SAVE_VERSION;
+}
+
 /** Validate + deserialize a candidate blob; returns null if it is unusable. */
 function tryLoadBlob(blob: SaveBlob | undefined): World | null {
   if (blob === undefined || blob === null) return null;
@@ -135,6 +139,10 @@ export async function loadNewest(store: KeyValStore = idbStore): Promise<LoadRes
       readFailed = true;
       continue;
     }
+    // A newer build wrote this slot. This build cannot open it, but the newer one still
+    // can, so it must not be replaced — not even by falling back to an older slot, whose
+    // next save would land on this one.
+    if (isFromNewerBuild(blob)) return { status: "unreadable" };
     const world = tryLoadBlob(blob);
     if (world !== null) {
       // Report the meta as if `which` is newest, so the Autosaver rotates to the OTHER
@@ -276,6 +284,21 @@ export async function autosave(
 }
 
 /**
+ * How a save attempt ended:
+ *   - `"saved"`      — written + meta flipped.
+ *   - `"skipped"`    — coalesced into the in-flight save's trailing re-save, or retired.
+ *   - `"failed"`     — a storage/quota error; `lastError` holds the detail.
+ *   - `"superseded"` — another tab has saved since this one did. This autosaver has
+ *     retired itself, so the two tabs never take turns overwriting each other's world.
+ */
+export type SaveResult = "saved" | "skipped" | "failed" | "superseded";
+
+/** Whether two metas describe the same save (`newest` differs after a fallback load). */
+function sameSave(a: Meta, b: Meta): boolean {
+  return a.lastSavedRealTime === b.lastSavedRealTime && a.savedTick === b.savedTick;
+}
+
+/**
  * A stateful autosave coordinator: holds the cached `Meta` and a single in-flight flag
  * so a `visibilitychange` save and a timer save never interleave a half-flip. The
  * worker owns one of these; the timer/visibility listeners call `save()`.
@@ -285,6 +308,12 @@ export class Autosaver {
   private inFlight = false;
   /** Set when a save arrives mid-flight; drives exactly one coalesced re-save after. */
   private pendingResave: { world: World; now: number } | null = null;
+  /**
+   * Whether this instance has saved yet. Its first save CLAIMS the storage: opening a
+   * world is a deliberate act, so the tab that did it last keeps the save. After that,
+   * finding someone else's save means another tab has claimed it.
+   */
+  private claimed = false;
   /** Once stopped (on a world-swap), this instance performs no further writes. */
   private stopped = false;
 
@@ -317,13 +346,9 @@ export class Autosaver {
    * `visibilitychange` save must not be silently lost just because the 30s timer save
    * happened to be writing at that instant. The trailing save runs once after the
    * in-flight one settles, capturing the newest state (repeated mid-flight calls collapse
-   * to one). Returns a tri-state so the caller distinguishes a benign coalesce from a
-   * real failure (only a failure warrants a user-facing error):
-   *   - `"saved"`   — written + meta flipped.
-   *   - `"skipped"` — coalesced into the in-flight save's trailing re-save (by design).
-   *   - `"failed"`  — a storage/quota error; `lastError` holds the detail. Never throws.
+   * to one). Never throws; see `SaveResult` for the outcomes.
    */
-  async save(world: World, now: number): Promise<"saved" | "skipped" | "failed"> {
+  async save(world: World, now: number): Promise<SaveResult> {
     // A retired instance never writes (a world-swap has installed a fresh autosaver).
     if (this.stopped) return "skipped";
     if (this.inFlight) {
@@ -333,9 +358,21 @@ export class Autosaver {
     }
     this.inFlight = true;
     try {
+      const onDisk = await this.store.get<Meta>(META_KEY);
+      // Retired during the read. This also covers a tick that threw meanwhile: the world
+      // is only serialized below, so a half-finished one must not get that far.
+      if (this.stopped) return "skipped";
+      if (onDisk !== undefined && (this.meta === null || !sameSave(onDisk, this.meta))) {
+        if (this.claimed) {
+          this.stop();
+          return "superseded";
+        }
+        this.meta = onDisk; // rotate away from whatever is newest on disk
+      }
       const meta = await autosave(this.store, world, this.meta, now, () => !this.stopped);
       if (meta === null) return "skipped";
       this.meta = meta;
+      this.claimed = true;
       this.lastError = null;
       return "saved";
     } catch (e) {
@@ -358,5 +395,5 @@ export class Autosaver {
   lastError: string | null = null;
 
   /** Receives the result of each coalesced trailing save, which no caller awaits. */
-  onTrailingResult: ((result: "saved" | "skipped" | "failed") => void) | null = null;
+  onTrailingResult: ((result: SaveResult) => void) | null = null;
 }

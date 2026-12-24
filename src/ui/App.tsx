@@ -452,6 +452,7 @@ const PERSIST_ERROR_LABEL: Record<PersistErrorKind, string> = {
   boot: "couldn't start the simulation",
   worker: "lost a frame from the simulation",
   storage: "autosave off · saved world unreadable",
+  superseded: "autosave off · saving in another tab",
 };
 
 const TRANSIENT_ERROR_MS = 8000;
